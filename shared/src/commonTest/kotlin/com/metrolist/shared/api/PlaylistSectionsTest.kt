@@ -467,7 +467,8 @@ class PlaylistSectionsTest {
         }
 
     @Test
-    fun continuationCycleIsNotPublishedAsACompletePlaylist() =
+    // fork: a repeated continuation token ends paging instead of failing the load (Replay Mix).
+    fun continuationCycleEndsPagingInsteadOfFailing() =
         runBlocking {
             var requests = 0
             val client =
@@ -485,8 +486,8 @@ class PlaylistSectionsTest {
             try {
                 val repository = YouTubeRepository(InnerTube(client))
                 val initial = repository.getPlaylistPageData("PLtest")
-                assertFailsWith<IllegalStateException> { repository.continuePlaylistPage(initial) }
                 assertTrue(initial.hasMore)
+                assertFalse(repository.continuePlaylistPage(initial).hasMore)
                 assertEquals(2, requests)
             } finally {
                 client.close()

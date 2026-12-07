@@ -22,7 +22,6 @@ import com.metrolist.shared.youtube.playback.PAGE_BOUND_PO_TOKEN_USER_AGENT
 import com.metrolist.shared.youtube.playback.PAGE_BOUND_TOKEN_ORIGIN_URL
 import com.metrolist.shared.youtube.playback.PAGE_BOUND_TOKEN_SCRIPT
 import io.github.kdroidfilter.webview.web.LoadingState
-import io.github.kdroidfilter.webview.web.WebViewNavigator
 import io.github.kdroidfilter.webview.web.rememberWebViewNavigator
 import io.github.kdroidfilter.webview.web.rememberWebViewState
 import kotlinx.coroutines.CancellableContinuation
@@ -47,6 +46,13 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.milliseconds
 
+internal fun interface PageBoundScriptTarget {
+    fun evaluateJavaScript(
+        script: String,
+        callback: (String) -> Unit,
+    )
+}
+
 class DesktopPageBoundTokenRuntime(
     isPlatformAvailable: () -> Boolean = { !OsUtil.isLinux || isLinuxWebKitAvailable() },
 ) : DesktopPoTokenJavaScriptRuntime {
@@ -57,7 +63,7 @@ class DesktopPageBoundTokenRuntime(
     internal val requested = MutableStateFlow(false)
     internal val hostRequested = MutableStateFlow(false)
     internal val session = MutableStateFlow(0L)
-    private val navigator = MutableStateFlow<Result<WebViewNavigator>?>(null)
+    private val navigator = MutableStateFlow<Result<PageBoundScriptTarget>?>(null)
     private val platformAvailable by lazy(isPlatformAvailable)
     private val reaper = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -76,7 +82,7 @@ class DesktopPageBoundTokenRuntime(
 
     internal fun attach(
         sessionId: Long,
-        navigator: WebViewNavigator,
+        navigator: PageBoundScriptTarget,
         loadedUrl: String?,
     ) {
         if (sessionId == session.value && requested.value && loadedUrl == pageUrl && available) {
@@ -151,6 +157,11 @@ fun DesktopPageBoundTokenHost(runtime: DesktopPageBoundTokenRuntime) {
     LaunchedEffect(runtime, creationFailure) {
         creationFailure?.let(runtime::failInitialization)
     }
+    if (OsUtil.isWindows) {
+        // A WebView embedded in an AWT window deadlocks the UI on Windows; see WindowsPageBoundWebView.
+        LaunchedEffect(runtime) { runWindowsPageBoundTokenHost(runtime) }
+        return
+    }
     val hostRequested by runtime.hostRequested.collectAsState()
     val requested by runtime.requested.collectAsState()
     val session by runtime.session.collectAsState()
@@ -182,9 +193,10 @@ private fun DesktopPageBoundTokenSession(
         }
     val scope = rememberCoroutineScope()
     val navigator = rememberWebViewNavigator(scope)
+    val scriptTarget = remember(navigator) { PageBoundScriptTarget { script, callback -> navigator.evaluateJavaScript(script, callback) } }
     LaunchedEffect(state.loadingState, state.lastLoadedUrl, session, requested) {
         if (state.loadingState is LoadingState.Finished) {
-            runtime.attach(session, navigator, state.lastLoadedUrl)
+            runtime.attach(session, scriptTarget, state.lastLoadedUrl)
         }
     }
     DisposableEffect(runtime, navigator, session) {

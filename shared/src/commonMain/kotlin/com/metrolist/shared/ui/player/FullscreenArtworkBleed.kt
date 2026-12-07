@@ -14,9 +14,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.translate
@@ -32,6 +35,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import com.metrolist.shared.ui.components.lyrics.lyricsContrastScrimAlpha
+import com.metrolist.shared.ui.theme.contrastRatio
 import com.metrolist.shared.ui.utils.pixelsToImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -105,6 +110,12 @@ private val grainBrush: ShaderBrush by lazy {
     ShaderBrush(ImageShader(pixelsToImageBitmap(pixels, GRAIN_TILE, GRAIN_TILE), TileMode.Repeated, TileMode.Repeated))
 }
 
+internal data class FullscreenArtworkContrast(
+    val textColor: Color,
+    val favoriteColor: Color?,
+    val favoriteScrimColor: Color?,
+)
+
 /**
  * Static artwork for the portrait Full screen style: the cover pinned to the top and zoomed so it fills most of the
  * player, continuing below into a stretched copy of its bottom rows under a progressive blur, so no sharp layer ghosts
@@ -115,8 +126,16 @@ internal fun FullscreenArtworkBleed(
     url: String,
     artwork: ImageBitmap?,
     viewport: IntSize,
+    textBounds: Rect?,
+    favoriteBounds: Rect?,
+    onContrastChanged: (String, FullscreenArtworkContrast?) -> Unit,
 ) {
-    if (artwork == null) return
+    val onContrast by rememberUpdatedState(onContrastChanged)
+    if (artwork == null) {
+        LaunchedEffect(url) { onContrast(url, null) }
+        return
+    }
+    if (viewport.width <= 0 || viewport.height <= 0) return
     val coverHeight = viewport.width * artwork.height / artwork.width.toFloat()
     val zoom = (viewport.height * COVER_HEIGHT_FRACTION / coverHeight).coerceIn(1f, MAX_COVER_ZOOM)
     val container = IntSize((viewport.width * zoom).roundToInt(), viewport.height)
@@ -141,6 +160,89 @@ internal fun FullscreenArtworkBleed(
                 bleedCache[key] = it
                 if (bleedCache.size > BLEED_CACHE_SIZE) bleedCache.remove(bleedCache.keys.first())
             }
+    }
+    val preview = bleed?.preview
+    val tone = bleed?.tone
+    // The blurred continuation can be bright even when the artwork palette excludes its white border.
+    LaunchedEffect(url, artwork, preview, textBounds, favoriteBounds) {
+        if (preview == null || tone == null || textBounds == null || textBounds.isEmpty) {
+            onContrast(url, null)
+            return@LaunchedEffect
+        }
+        val contrast =
+            withContext(Dispatchers.Default) {
+                // Reads only the sampled region, once per bitmap: a full-size pixel copy ran small-heap phones out of
+                // memory, and on Android every readPixels call copies a whole hardware bitmap.
+                fun ImageBitmap.grid(
+                    xs: List<Int>,
+                    ys: List<Int>,
+                ): (Int, Int) -> Color {
+                    val cx = xs.map { it.coerceIn(0, width - 1) }
+                    val cy = ys.map { it.coerceIn(0, height - 1) }
+                    val left = cx.min()
+                    val top = cy.min()
+                    val regionWidth = cx.max() - left + 1
+                    val pixels = IntArray(regionWidth * (cy.max() - top + 1))
+                    readPixels(pixels, left, top, regionWidth, pixels.size / regionWidth)
+                    return { x, y -> Color(pixels[(cy[y] - top) * regionWidth + cx[x] - left]) }
+                }
+
+                fun samples(bounds: Rect): List<Color> {
+                    val pxs = List(8) { x -> bounds.left + bounds.width * (x + 0.5f) / 8 + (container.width - viewport.width) / 2f }
+                    val pys = List(8) { y -> bounds.top + bounds.height * (y + 0.5f) / 8 }
+                    val source =
+                        artwork.grid(
+                            pxs.map { (it * artwork.width / container.width).toInt() },
+                            pys.map { (it * artwork.height / artHeight).toInt() },
+                        )
+                    val continuation =
+                        pys.filter { it >= detailTop }.takeIf { it.isNotEmpty() }?.let { rows ->
+                            preview.grid(
+                                pxs.map { (it / SOFT_DIVISOR).toInt() },
+                                rows.map { ((it - detailTop) / SOFT_DIVISOR).toInt() },
+                            )
+                        }
+                    val firstContinuationRow = pys.indexOfFirst { it >= detailTop }
+                    return buildList {
+                        repeat(8) { y ->
+                            repeat(8) { x ->
+                                val sourceColor = source(x, y).compositeOver(tone)
+                                add(
+                                    if (continuation != null && y >= firstContinuationRow) {
+                                        continuation(x, y - firstContinuationRow).compositeOver(sourceColor)
+                                    } else {
+                                        sourceColor
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                val backgrounds = samples(textBounds)
+                val darkAlpha = lyricsContrastScrimAlpha(Color.Black, backgrounds)
+                val lightAlpha = lyricsContrastScrimAlpha(Color.White, backgrounds)
+                val lightText = lightAlpha <= darkAlpha
+                val favoriteContrast =
+                    favoriteBounds?.takeUnless { it.isEmpty }?.let { bounds ->
+                        val favoriteBackgrounds = samples(bounds)
+                        val foreground =
+                            if (favoriteBackgrounds.minOf { contrastRatio(Color.Black, it) } >
+                                favoriteBackgrounds.minOf { contrastRatio(Color.White, it) }
+                            ) {
+                                Color.Black
+                            } else {
+                                Color.White
+                            }
+                        val scrim = if (foreground == Color.Black) Color.White else Color.Black
+                        foreground to scrim.copy(alpha = lyricsContrastScrimAlpha(foreground, favoriteBackgrounds))
+                    }
+                FullscreenArtworkContrast(
+                    textColor = if (lightText) Color.White else Color.Black,
+                    favoriteColor = favoriteContrast?.first,
+                    favoriteScrimColor = favoriteContrast?.second,
+                )
+            }
+        onContrast(url, contrast)
     }
     val previewAlpha by animateFloatAsState(if (bleed?.preview != null) 1f else 0f, tween(CANVAS_CROSSFADE_DURATION_MS))
     val bleedAlpha by animateFloatAsState(if (bleed?.detail != null) 1f else 0f, tween(CANVAS_CROSSFADE_DURATION_MS))
@@ -338,7 +440,7 @@ internal fun bleedCanvas(
 ): IntArray {
     val canvas = IntArray(width * height)
     art.copyInto(canvas, 0, 0, width * min(artHeight, height))
-    val stripRows = (artHeight * BLEED_SOURCE).roundToInt().coerceIn(2, artHeight)
+    val stripRows = (artHeight * BLEED_SOURCE).roundToInt().coerceIn(minOf(2, artHeight), artHeight)
     val below = height - artHeight
     for (y in artHeight until height) {
         // Position in the flipped strip, where 0 is the cover's last row; Catmull-Rom between the four nearest strip rows.

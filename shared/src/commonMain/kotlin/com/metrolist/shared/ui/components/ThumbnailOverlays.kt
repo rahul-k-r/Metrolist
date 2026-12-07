@@ -7,10 +7,8 @@ package com.metrolist.shared.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -50,6 +48,9 @@ import androidx.graphics.shapes.CornerRounding
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.rectangle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.queue_current_paused
@@ -62,6 +63,7 @@ import com.metrolist.shared.ui.utils.toPolygonShape
 import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.ceil
+import kotlin.time.Duration.Companion.milliseconds
 
 internal const val OVERLAY_SCRIM_ALPHA = 0.6f
 
@@ -124,7 +126,14 @@ internal fun rememberArtworkShapeRotation(
     val angle = remember { Animatable(0f) }
     val motionScheme = MaterialTheme.motionScheme
     val visualWork = LocalVisualWorkActive.current
-    LaunchedEffect(spinning, motionEnabled, motionScheme, visualWork) {
+    val frameInterval = maxOf(50.milliseconds, LocalDecorativeAnimationInterval.current)
+    // Steps no longer wait on the frame clock, which was what paused them on Android once stopped.
+    val started =
+        LocalLifecycleOwner.current.lifecycle
+            .currentStateAsState()
+            .value
+            .isAtLeast(Lifecycle.State.STARTED)
+    LaunchedEffect(spinning, motionEnabled, motionScheme, visualWork, frameInterval, started) {
         if (!motionEnabled) {
             angle.snapTo(0f)
             return@LaunchedEffect
@@ -140,13 +149,19 @@ internal fun rememberArtworkShapeRotation(
             return@LaunchedEffect
         }
         visualWork.collectLatest { visible ->
-            if (!visible) return@collectLatest
+            if (!visible || !started) return@collectLatest
+            // Stepped on the shared playback clock: a display-rate spin repaints the whole queue
+            // list, including its shader blur, on every frame.
+            val origin =
+                playbackAnimationOrigin.elapsedNow().inWholeMilliseconds -
+                    (angle.value % 360f / 360f * CURRENT_SONG_ARTWORK_ROTATION_CYCLE_MILLIS).toLong()
+            var frameMillis = 0L
             while (true) {
-                angle.animateTo(
-                    targetValue = angle.value + 360f,
-                    animationSpec = tween(CURRENT_SONG_ARTWORK_ROTATION_CYCLE_MILLIS.toInt(), easing = LinearEasing),
+                withPlaybackAnimationFrame(frameInterval) { frameMillis = it }
+                angle.snapTo(
+                    (frameMillis - origin).mod(CURRENT_SONG_ARTWORK_ROTATION_CYCLE_MILLIS) * 360f /
+                        CURRENT_SONG_ARTWORK_ROTATION_CYCLE_MILLIS,
                 )
-                angle.snapTo(angle.value % 360f)
             }
         }
     }

@@ -46,7 +46,7 @@ class DeviceConnectRemoteDiscoveryOnConnectTest {
 
         override suspend fun seekTo(positionMs: Long) = Unit
 
-        override suspend fun setControllerPlayback(playback: DcLocalPlaybackState?) = Unit
+        override suspend fun setControllerPlayback(playback: DcLocalPlaybackState?, provisional: Boolean) = Unit
 
         override suspend fun setPlaying(playing: Boolean) = Unit
 

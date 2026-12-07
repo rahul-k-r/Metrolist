@@ -48,6 +48,7 @@ data class PlaybackResource(
     val sabrTokenSupplier: (suspend () -> ByteArray?)? = null,
     val onSabrAttestationPending: (() -> Unit)? = null,
     val isLive: Boolean = false,
+    val playbackTrackingSessionFingerprint: String? = null,
 ) {
     val networkUrl: String?
         get() =
@@ -61,6 +62,10 @@ data class PlaybackResource(
                 !mimeType.orEmpty().contains("dash+xml", ignoreCase = true) &&
                 !url.substringBefore('?').endsWith(".m3u8", ignoreCase = true) &&
                 !url.substringBefore('?').endsWith(".mpd", ignoreCase = true)
+
+    /** A muxed audio/video file played for its audio; too large and low quality to keep as cached audio. */
+    val isMuxedProgressive: Boolean
+        get() = isDirectFile && videoUrl == null && mimeType.orEmpty().startsWith("video/", ignoreCase = true)
 
     val hasDirectVideo: Boolean
         get() = !videoUrl.isNullOrBlank() && !videoUrl.startsWith("sabr-video://")

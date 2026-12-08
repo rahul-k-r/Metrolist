@@ -31,15 +31,16 @@ class DesktopUpdateManagerTest {
     fun releaseListSupportsPrereleaseOnlyRepositoriesAndStableInstallerSelection() {
         val candidates = """[
             {"tag_name":"nightly","draft":false,"prerelease":true,"assets":[]},
-            {"tag_name":"v14.0.0-rc7","draft":false,"prerelease":true,"assets":[$WINDOWS_ASSET]},
+            {"tag_name":"v14.0.0-rc7","draft":false,"prerelease":false,"assets":[$WINDOWS_ASSET]},
             {"tag_name":"v14.0.0-rc10","draft":false,"prerelease":true,"assets":[$WINDOWS_ASSET]},
             {"tag_name":"v14.0.0","draft":true,"prerelease":false,"assets":[$WINDOWS_ASSET]},
             {"tag_name":"v13.7.0","draft":false,"prerelease":false,"assets":[$WINDOWS_ASSET]}
         ]"""
-        assertEquals("14.0.0-rc10", DesktopUpdateManager.findUpdate(candidates, "14.0.0-rc6")?.version)
-        assertNull(DesktopUpdateManager.findUpdate(candidates, "14.0.0-rc10"))
-        assertNull(DesktopUpdateManager.findUpdate(candidates, "14.0.0-rc6", includePrereleases = false))
-        assertEquals("13.7.0", DesktopUpdateManager.findUpdate(candidates, "13.6.0", includePrereleases = false)?.version)
+        // Crash recovery offers prereleases; normal checks skip both flagged releases and rc tags not flagged on GitHub.
+        assertEquals("14.0.0-rc10", DesktopUpdateManager.findUpdate(candidates, "14.0.0-rc6", includePrereleases = true)?.version)
+        assertNull(DesktopUpdateManager.findUpdate(candidates, "14.0.0-rc10", includePrereleases = true))
+        assertNull(DesktopUpdateManager.findUpdate(candidates, "14.0.0-rc6"))
+        assertEquals("13.7.0", DesktopUpdateManager.findUpdate(candidates, "13.6.0")?.version)
     }
 
     @Test

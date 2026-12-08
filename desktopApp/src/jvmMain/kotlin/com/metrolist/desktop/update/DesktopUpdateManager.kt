@@ -61,8 +61,8 @@ object DesktopUpdateManager {
         withContext(Dispatchers.IO) {
             runCatching {
                 val releasesJson = getReleaseJson(RELEASES_URL)
-                // A crash offers the nightly even on the stable channel, since it may already carry the fix.
-                (findUpdate(releasesJson, BuildConfig.APP_VERSION) ?: newNightly(parseReleases(releasesJson), confirm = false))
+                // A crash offers prereleases and the nightly even on the stable channel, since one may already carry the fix.
+                (findUpdate(releasesJson, BuildConfig.APP_VERSION, includePrereleases = true) ?: newNightly(parseReleases(releasesJson), confirm = false))
                     ?.let {
                         RecoveryRelease(
                             it.version,
@@ -125,7 +125,7 @@ object DesktopUpdateManager {
     internal fun findUpdate(
         releasesJson: String,
         currentVersion: String,
-        includePrereleases: Boolean = true,
+        includePrereleases: Boolean = false,
     ): GitHubDesktopRelease? =
         newestDesktopUpdate(parseReleases(releasesJson), currentVersion, includePrereleases)
 
@@ -318,8 +318,10 @@ data class GitHubDesktopRelease(
     val hasWindowsAsset: Boolean
         get() = assets.any { it.state == "uploaded" && it.name.contains("windows", ignoreCase = true) }
 
-    internal fun canInstall(registeredInstallation: Boolean): Boolean =
-        registeredInstallation && !draft && !prerelease && ReleaseVersion.parse(version)?.prerelease?.isEmpty() == true
+    val isPublishedStable: Boolean
+        get() = !draft && !prerelease && ReleaseVersion.parse(version)?.prerelease?.isEmpty() == true
+
+    internal fun canInstall(registeredInstallation: Boolean): Boolean = registeredInstallation && isPublishedStable
 }
 
 @Serializable
@@ -339,13 +341,14 @@ internal fun parseGitHubSHA256(value: String?): ByteArray {
     return digest.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }
 
+/** Newest release above [currentVersion] with a Windows build. Prereleases count only when [includePrereleases] (crash recovery). */
 internal fun newestDesktopUpdate(
     releasesNewestFirst: List<GitHubDesktopRelease>,
     currentVersion: String,
-    includePrereleases: Boolean = true,
+    includePrereleases: Boolean = false,
 ): GitHubDesktopRelease? =
     releasesNewestFirst.firstOrNull {
-        (includePrereleases || !it.prerelease) && it.hasWindowsAsset && isNewerDesktopVersion(it.version, currentVersion)
+        (includePrereleases || it.isPublishedStable) && it.hasWindowsAsset && isNewerDesktopVersion(it.version, currentVersion)
     }
 
 internal fun isNewerDesktopVersion(

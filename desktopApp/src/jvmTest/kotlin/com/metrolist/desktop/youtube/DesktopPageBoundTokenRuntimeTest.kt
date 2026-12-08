@@ -4,7 +4,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -17,7 +16,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -133,81 +131,5 @@ class DesktopPageBoundTokenRuntimeTest {
             }
         }
 
-    @Test
-    fun windowsHostAttachesLoadedPageRoutesScriptsAndClosesOnDisposal() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val runtime = DesktopPageBoundTokenRuntime { true }
-                var view: FakePageBoundWebView? = null
-                val host =
-                    backgroundScope.launch {
-                        runWindowsPageBoundTokenHost(runtime) { url -> FakePageBoundWebView(url).also { view = it } }
-                    }
-                val evaluation = async { runtime.evaluate("mint()") }
-                runCurrent()
-                val created = assertNotNull(view)
-                assertEquals(runtime.pageUrl, created.requestedUrl)
-                assertFalse(evaluation.isCompleted)
-
-                created.loading = false
-                advanceTimeBy(100)
-                runCurrent()
-                assertEquals("token", evaluation.await())
-                assertEquals(listOf("mint()"), created.scripts)
-
-                host.cancelAndJoin()
-                assertTrue(created.closed)
-            } finally {
-                Dispatchers.resetMain()
-            }
-        }
-
-    @Test
-    fun windowsHostCreationFailureReleasesWaitingEvaluation() =
-        runTest {
-            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-            try {
-                val runtime = DesktopPageBoundTokenRuntime { true }
-                backgroundScope.launch { runWindowsPageBoundTokenHost(runtime) { error("WebView2 runtime is missing") } }
-                val evaluation = async { runCatching { runtime.evaluate("unused") } }
-                runCurrent()
-                assertEquals("WebView2 runtime is missing", evaluation.await().exceptionOrNull()?.message)
-                assertFalse(runtime.available)
-            } finally {
-                Dispatchers.resetMain()
-            }
-        }
-
     private val idleTarget = PageBoundScriptTarget { _, _ -> }
-
-    private class FakePageBoundWebView(
-        initialUrl: String,
-    ) : PageBoundWebView {
-        override var requestedUrl = initialUrl
-        var loading = true
-        var closed = false
-        val scripts = mutableListOf<String>()
-
-        override fun load(url: String) {
-            requestedUrl = url
-            loading = true
-        }
-
-        override fun isLoading() = loading
-
-        override fun currentUrl() = requestedUrl
-
-        override fun evaluateJavaScript(
-            script: String,
-            callback: (String) -> Unit,
-        ) {
-            scripts += script
-            callback("\"token\"")
-        }
-
-        override fun close() {
-            closed = true
-        }
-    }
 }

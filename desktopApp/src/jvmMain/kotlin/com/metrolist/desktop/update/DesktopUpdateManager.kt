@@ -62,14 +62,16 @@ object DesktopUpdateManager {
             runCatching {
                 val releasesJson = getReleaseJson(RELEASES_URL)
                 // A crash offers prereleases and the nightly even on the stable channel, since one may already carry the fix.
-                (findUpdate(releasesJson, BuildConfig.APP_VERSION, includePrereleases = true) ?: newNightly(parseReleases(releasesJson), confirm = false))
-                    ?.let {
-                        RecoveryRelease(
-                            it.version,
-                            it.url,
-                            it.canInstall(installationRoot() != null),
-                        )
-                    }
+                (
+                    findUpdate(releasesJson, BuildConfig.APP_VERSION, includePrereleases = true)
+                        ?: newNightly(parseReleases(releasesJson), confirm = false)
+                )?.let {
+                    RecoveryRelease(
+                        it.version,
+                        it.url,
+                        it.canInstall(installationRoot() != null),
+                    )
+                }
             }
         }
 
@@ -126,8 +128,7 @@ object DesktopUpdateManager {
         releasesJson: String,
         currentVersion: String,
         includePrereleases: Boolean = false,
-    ): GitHubDesktopRelease? =
-        newestDesktopUpdate(parseReleases(releasesJson), currentVersion, includePrereleases)
+    ): GitHubDesktopRelease? = newestDesktopUpdate(parseReleases(releasesJson), currentVersion, includePrereleases)
 
     suspend fun canInstall(release: GitHubDesktopRelease): Boolean =
         withContext(Dispatchers.IO) { release.canInstall(installationRoot() != null) }

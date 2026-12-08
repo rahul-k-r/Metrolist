@@ -172,8 +172,10 @@ fun MiniplayerWindow() {
     val windowSize =
         when {
             isFocusMode -> DpSize(MiniplayerFocusSize, MiniplayerFocusSize)
+
             // The lyric line sits above the queue, so it must not eat into the queue's height.
             queueOpen -> DpSize(MiniplayerWidth, queueHeight + lyricsLineHeight)
+
             else -> DpSize(MiniplayerWidth, MiniplayerCompactHeight + lyricsLineHeight)
         }
     val windowState =

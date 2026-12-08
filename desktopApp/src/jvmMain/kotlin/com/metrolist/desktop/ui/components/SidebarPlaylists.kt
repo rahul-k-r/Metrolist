@@ -49,14 +49,12 @@ import com.metrolist.shared.model.PlaylistItem
 import com.metrolist.shared.model.UserPlaylist
 import com.metrolist.shared.ui.components.PopupContent
 import com.metrolist.shared.ui.components.images.AsyncImage
-import com.metrolist.shared.ui.haptics.HapticEvent
-import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.cursorContextMenu
 import com.metrolist.shared.ui.menu.rememberCursorContextMenuState
+import com.metrolist.shared.ui.navigation.NavigationEditSection
 import com.metrolist.shared.ui.navigation.Screen
 import org.jetbrains.compose.resources.stringResource
-import sh.calvin.reorderable.ReorderableColumn
 
 private val UserPlaylist.sidebarKey: String get() = id.removePrefix("VL")
 
@@ -71,17 +69,14 @@ internal fun orderSidebarPlaylists(
 
 /**
  * The signed-in user's playlists under the navigation items: art plus name when the sidebar is expanded,
- * art only when it is collapsed. Right-click opens the same menu as the Library page. While [isEditing],
- * every playlist is listed with a drag handle and a checkbox for showing it.
+ * art only when it is collapsed. Right-click opens the same menu as the Library page.
  */
 @Composable
-fun SidebarPlaylists(
-    isExpanded: Boolean,
-    isEditing: Boolean,
-) {
-    val ordered = orderSidebarPlaylists(LibraryContentState.userPlaylists, LibraryState.sidebarPlaylistOrder)
+fun SidebarPlaylists(isExpanded: Boolean) {
     val hidden = LibraryState.sidebarHiddenPlaylists
-    val playlists = if (isEditing) ordered else ordered.filterNot { it.sidebarKey in hidden }
+    val playlists =
+        orderSidebarPlaylists(LibraryContentState.userPlaylists, LibraryState.sidebarPlaylistOrder)
+            .filterNot { it.sidebarKey in hidden }
     if (playlists.isEmpty()) return
     var playlistToRename by remember { mutableStateOf<PlaylistItem?>(null) }
     var playlistToDelete by remember { mutableStateOf<PlaylistItem?>(null) }
@@ -90,19 +85,7 @@ fun SidebarPlaylists(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (isExpanded) 0.dp else 4.dp),
     ) {
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        if (isExpanded) {
-            Text(
-                text = stringResource(Res.string.playlists),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
-            )
-        }
-        if (isEditing) {
-            SidebarPlaylistEditor(playlists, hidden)
-            return@Column
-        }
+        SidebarPlaylistsHeader(isExpanded)
         playlists.forEach { playlist ->
             key(playlist.id) {
                 SidebarPlaylistEntry(
@@ -116,6 +99,43 @@ fun SidebarPlaylists(
     }
     PopupContent(playlistToRename) { PlaylistRenameDialog(it) { playlistToRename = null } }
     PopupContent(playlistToDelete) { PlaylistDeleteDialog(it) { playlistToDelete = null } }
+}
+
+/** The sidebar editor's playlist section: every playlist, with a drag handle and a checkbox for showing it. */
+@Composable
+fun sidebarPlaylistEditSection(): NavigationEditSection? {
+    val playlists = orderSidebarPlaylists(LibraryContentState.userPlaylists, LibraryState.sidebarPlaylistOrder)
+    if (playlists.isEmpty()) return null
+    val byKey = playlists.associateBy { it.sidebarKey }
+    val hidden = LibraryState.sidebarHiddenPlaylists
+    return NavigationEditSection(
+        keys = playlists.map { it.sidebarKey },
+        onReorderFinished = LibraryState::saveSidebarPlaylistOrder,
+        header = { SidebarPlaylistsHeader(isExpanded = true) },
+        row = { key, isDragging, dragHandle ->
+            byKey[key]?.let { playlist ->
+                EditingSidebarPlaylistEntry(
+                    playlist = playlist,
+                    visible = key !in hidden,
+                    isDragging = isDragging,
+                    handleModifier = dragHandle,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun SidebarPlaylistsHeader(isExpanded: Boolean) {
+    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+    if (isExpanded) {
+        Text(
+            text = stringResource(Res.string.playlists),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+    }
 }
 
 @Composable
@@ -167,37 +187,6 @@ private fun SidebarPlaylistEntry(
             onDelete = { onDelete(item) },
             onDismiss = contextMenu::dismiss,
         )
-    }
-}
-
-@Composable
-private fun SidebarPlaylistEditor(
-    playlists: List<UserPlaylist>,
-    hidden: Set<String>,
-) {
-    val haptics = rememberMetrolistHaptics()
-    ReorderableColumn(
-        list = playlists,
-        onSettle = { from, to ->
-            if (from != to) {
-                LibraryState.saveSidebarPlaylistOrder(
-                    playlists.map { it.sidebarKey }.toMutableList().apply { add(to, removeAt(from)) },
-                )
-            }
-        },
-        onMove = { haptics.perform(HapticEvent.DRAG_SNAP) },
-        modifier = Modifier.fillMaxWidth(),
-    ) { _, playlist, isDragging ->
-        key(playlist.id) {
-            ReorderableItem {
-                EditingSidebarPlaylistEntry(
-                    playlist = playlist,
-                    visible = playlist.sidebarKey !in hidden,
-                    isDragging = isDragging,
-                    handleModifier = Modifier.draggableHandle(onDragStarted = { haptics.perform(HapticEvent.DRAG_START) }),
-                )
-            }
-        }
     }
 }
 

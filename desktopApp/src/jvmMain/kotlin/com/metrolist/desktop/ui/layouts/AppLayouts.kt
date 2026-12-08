@@ -91,6 +91,7 @@ import com.metrolist.desktop.ui.components.StandardBottomPlayer
 import com.metrolist.desktop.ui.components.TopBarWithPlayer
 import com.metrolist.desktop.ui.components.VideoMiniViewer
 import com.metrolist.desktop.ui.components.deviceConnectSideSheetWidth
+import com.metrolist.desktop.ui.components.sidebarPlaylistEditSection
 import com.metrolist.desktop.window.DesktopWindowScope
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.close
@@ -322,7 +323,8 @@ private fun DesktopNavigationScaffold(
                 }
             }
         },
-        navigationExtras = { expanded -> SidebarPlaylists(expanded, isEditing = LibraryState.isEditingSidebar) },
+        navigationExtras = { expanded -> SidebarPlaylists(expanded) },
+        editSection = sidebarPlaylistEditSection(),
         isEditing = LibraryState.isEditingSidebar,
         onReorderFinished = { order ->
             LibraryState.saveSidebarNavItems(reorderSidebarNavItems(LibraryState.sidebarNavItems, order))

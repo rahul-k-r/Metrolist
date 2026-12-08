@@ -88,7 +88,7 @@ object LibraryState {
     )
         private set
 
-    /** Saves [shownKeys] as the new order, keeping the place of saved playlists not currently loaded. */
+    /** Saves [shownKeys] as the new order; saved playlists not currently loaded stay saved, after the shown ones. */
     fun saveSidebarPlaylistOrder(shownKeys: List<String>) {
         sidebarPlaylistOrder = shownKeys + sidebarPlaylistOrder.filterNot { it in shownKeys }
         Settings.shared.sidebarPlaylistOrder = sidebarPlaylistOrder.joinToString("\n")

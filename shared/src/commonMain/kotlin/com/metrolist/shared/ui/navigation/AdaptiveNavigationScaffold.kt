@@ -35,9 +35,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -285,6 +287,20 @@ internal fun calculateAdaptiveLayout(
     )
 }
 
+private const val EDIT_SECTION_KEY = "editSection:"
+private const val EDIT_SECTION_HEADER_KEY = "editSectionHeader"
+
+/**
+ * fork: a second list, such as the desktop playlists, edited below the navigation items in the desktop sidebar. Its
+ * rows reorder only among themselves; [row] gets the modifier for its drag handle.
+ */
+class NavigationEditSection(
+    val keys: List<String>,
+    val onReorderFinished: (List<String>) -> Unit,
+    val header: @Composable () -> Unit,
+    val row: @Composable (key: String, isDragging: Boolean, dragHandle: Modifier) -> Unit,
+)
+
 @Composable
 fun <T> AdaptiveNavigationScaffold(
     layout: AdaptiveLayout,
@@ -311,6 +327,7 @@ fun <T> AdaptiveNavigationScaffold(
     isEditing: Boolean = false,
     onReorderFinished: ((List<T>) -> Unit)? = null,
     onToggleVisibility: ((T) -> Unit)? = null,
+    editSection: NavigationEditSection? = null,
     content: @Composable () -> Unit,
 ) {
     val visibleItems = if (isEditing) items else items.filter { it.visible }
@@ -390,6 +407,7 @@ fun <T> AdaptiveNavigationScaffold(
                     isEditing = isEditing,
                     onReorderFinished = onReorderFinished,
                     onToggleVisibility = onToggleVisibility,
+                    editSection = editSection,
                 )
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -454,6 +472,7 @@ private fun <T> DesktopWideNavigationRail(
     isEditing: Boolean,
     onReorderFinished: ((List<T>) -> Unit)?,
     onToggleVisibility: ((T) -> Unit)?,
+    editSection: NavigationEditSection?,
 ) {
     val animatedWidth by animateDpAsState(
         targetValue = if (isSidebarExpanded) WideNavigationRailExpandedWidth else WideNavigationRailCollapsedWidth,
@@ -521,17 +540,45 @@ private fun <T> DesktopWideNavigationRail(
                             var itemOrder by remember(itemKeys) { mutableStateOf(itemKeys) }
                             var pendingReorder by remember { mutableStateOf(false) }
                             val editingItems = itemOrder.mapNotNull { key -> items.firstOrNull { it.key == key } }
+                            val navKeys = editingItems.map { it.key.toString() }.toSet()
+                            val sectionKeys = editSection?.keys.orEmpty()
+                            var sectionOrder by remember(sectionKeys) { mutableStateOf(sectionKeys) }
+                            var pendingSectionReorder by remember { mutableStateOf(false) }
                             val lazyListState = rememberLazyListState()
+                            // The section shares the list and drag state so dragging scrolls the whole sidebar; each list only
+                            // reorders within itself.
                             val reorderableState =
                                 rememberReorderableLazyListState(lazyListState) { from, to ->
-                                    itemOrder = itemOrder.toMutableList().apply { add(to.index, removeAt(from.index)) }
-                                    pendingReorder = true
+                                    val fromKey = from.key.toString()
+                                    val toKey = to.key.toString()
+                                    when {
+                                        fromKey in navKeys && toKey in navKeys -> {
+                                            itemOrder = itemOrder.toMutableList().apply { add(to.index, removeAt(from.index)) }
+                                            pendingReorder = true
+                                        }
+
+                                        fromKey.startsWith(EDIT_SECTION_KEY) && toKey.startsWith(EDIT_SECTION_KEY) -> {
+                                            val fromIndex = sectionOrder.indexOf(fromKey.removePrefix(EDIT_SECTION_KEY))
+                                            val toIndex = sectionOrder.indexOf(toKey.removePrefix(EDIT_SECTION_KEY))
+                                            if (fromIndex < 0 || toIndex < 0) return@rememberReorderableLazyListState
+                                            sectionOrder = sectionOrder.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+                                            pendingSectionReorder = true
+                                        }
+
+                                        else -> {
+                                            return@rememberReorderableLazyListState
+                                        }
+                                    }
                                     haptics.perform(HapticEvent.DRAG_SNAP)
                                 }
                             LaunchedEffect(reorderableState.isAnyItemDragging) {
                                 if (!reorderableState.isAnyItemDragging && pendingReorder) {
                                     pendingReorder = false
                                     if (itemOrder != itemKeys) onReorderFinished(itemOrder)
+                                }
+                                if (!reorderableState.isAnyItemDragging && pendingSectionReorder) {
+                                    pendingSectionReorder = false
+                                    if (sectionOrder != sectionKeys) editSection?.onReorderFinished(sectionOrder)
                                 }
                             }
                             DragScrollableColumn(
@@ -552,12 +599,22 @@ private fun <T> DesktopWideNavigationRail(
                                         )
                                     }
                                 }
-                                // fork: extras such as the desktop playlists provide their own edit UI.
-                                navigationExtras?.let { extras -> item(key = "navigationExtras") { extras(isSidebarExpanded) } }
+                                if (editSection != null && sectionOrder.isNotEmpty()) {
+                                    item(key = EDIT_SECTION_HEADER_KEY) { editSection.header() }
+                                    items(sectionOrder, key = { EDIT_SECTION_KEY + it }) { key ->
+                                        ReorderableItem(reorderableState, key = EDIT_SECTION_KEY + key) { isDragging ->
+                                            editSection.row(
+                                                key,
+                                                isDragging,
+                                                Modifier.draggableHandle(onDragStarted = { haptics.perform(HapticEvent.DRAG_START) }),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         } else {
                             Column(
-                                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).selectableGroup(),
                                 verticalArrangement = Arrangement.spacedBy(if (isSidebarExpanded) 0.dp else 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {

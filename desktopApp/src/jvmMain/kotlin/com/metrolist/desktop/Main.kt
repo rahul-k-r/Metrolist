@@ -172,12 +172,12 @@ import com.metrolist.desktop.window.LinuxWindowFrame
 import com.metrolist.desktop.window.WindowFrame
 import com.metrolist.desktop.window.WindowVisibility
 import com.metrolist.desktop.window.WindowsLaunchCloak
-import com.metrolist.desktop.window.prepareWindowsWindowFrame
 import com.metrolist.desktop.window.asComposeFrameWindowScope
 import com.metrolist.desktop.window.desktopApplication
 import com.metrolist.desktop.window.findRenderApi
 import com.metrolist.desktop.window.findSkiaLayer
 import com.metrolist.desktop.window.jna.WindowsBackgroundEraser
+import com.metrolist.desktop.window.prepareWindowsWindowFrame
 import com.metrolist.desktop.window.restoreWindowPosition
 import com.metrolist.desktop.window.runOnDesktopUiThread
 import com.metrolist.desktop.window.setWindowPlacement
@@ -1323,7 +1323,7 @@ private fun runDesktopApp(args: Array<String>) {
     // states newer than its snapshot, and PlayerState's scrobbler reads them during composition.
     ScrobbleSessions
     applicationScope.launch(Dispatchers.IO) { ThemeUtils.observeSystemTheme() }
-    startupJob =applicationScope.launch { initializeBackend() }
+    startupJob = applicationScope.launch { initializeBackend() }
 
     desktopApplication {
         if (!uiVisible) {

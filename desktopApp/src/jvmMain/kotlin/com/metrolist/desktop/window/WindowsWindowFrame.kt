@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -70,12 +71,11 @@ import com.metrolist.desktop.state.playback.PlayerState
 import com.metrolist.desktop.ui.components.DesktopTitleBarHeight
 import com.metrolist.desktop.utils.AppLogger
 import com.metrolist.desktop.utils.TaskbarProgressManager
-import androidx.compose.ui.awt.ComposeWindow
 import com.metrolist.desktop.window.jna.ComposeWindowProcedure
 import com.metrolist.desktop.window.jna.User32Extend
+import com.metrolist.desktop.window.jna.structure.WinUserConst.HTCAPTION
 import com.metrolist.desktop.window.jna.structure.WinUserConst.HTCLIENT
 import com.metrolist.desktop.window.jna.structure.isWindows10OrLater
-import com.metrolist.shared.utils.OsUtil
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.close
@@ -87,6 +87,7 @@ import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.previous
 import com.metrolist.shared.generated.resources.window_maximize
 import com.metrolist.shared.generated.resources.window_restore
+import com.metrolist.shared.utils.OsUtil
 import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinDef.HWND
@@ -96,6 +97,7 @@ import dev.nucleusframework.launcher.windows.ThumbnailToolbarButton
 import dev.nucleusframework.launcher.windows.WindowsThumbnailToolbar
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
+import java.util.WeakHashMap
 import kotlin.time.Duration.Companion.milliseconds
 
 val MinimizeIcon: ImageVector =
@@ -372,12 +374,22 @@ val ExitFullscreenIcon: ImageVector =
             }
         }.build()
 
-// EDT only. Holds each window's procedure for the window's lifetime: a collected JNA callback crashes the process.
-private val windowsFrameProcedures = java.util.WeakHashMap<ComposeWindow, ComposeWindowProcedure>()
+// EDT only. Keeps each procedure reachable: a collected JNA callback crashes the process. The procedure references its
+// window, so an entry is never evicted; only the main window, which lives for the process, is registered.
+private val windowsFrameProcedures = WeakHashMap<ComposeWindow, ComposeWindowProcedure>()
 
 private fun obtainWindowsFrameProcedure(window: ComposeWindow): ComposeWindowProcedure =
     windowsFrameProcedures.getOrPut(window) {
-        ComposeWindowProcedure(window = window, hitTest = { _, _ -> HTCLIENT }, onWindowInsetUpdate = {})
+        // The custom frame removes the native title bar, so until the full UI takes over the top band drags the window
+        // and opens the system menu.
+        ComposeWindowProcedure(
+            window = window,
+            hitTest = { _, y ->
+                val scale = window.graphicsConfiguration?.defaultTransform?.scaleY ?: 1.0
+                if (y < DesktopTitleBarHeight.value * scale) HTCAPTION else HTCLIENT
+            },
+            onWindowInsetUpdate = {},
+        )
     }
 
 /**

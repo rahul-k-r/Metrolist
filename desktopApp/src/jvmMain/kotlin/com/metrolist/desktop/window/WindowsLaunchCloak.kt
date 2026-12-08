@@ -10,6 +10,7 @@ import com.sun.jna.NativeLibrary
 import com.sun.jna.platform.win32.WinDef.HWND
 import com.sun.jna.platform.win32.WinNT
 import com.sun.jna.ptr.IntByReference
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.Window
@@ -29,7 +30,7 @@ private const val PRESENT_MS = 50L
 @Composable
 internal fun WindowsLaunchCloak(
     window: Window?,
-    firstFrame: kotlinx.coroutines.Deferred<Unit>,
+    firstFrame: Deferred<Unit>,
 ) {
     if (window == null || !OsUtil.isWindows) return
     // Runs during the first composition, before Compose shows the window, so the handle exists and is cloaked first.

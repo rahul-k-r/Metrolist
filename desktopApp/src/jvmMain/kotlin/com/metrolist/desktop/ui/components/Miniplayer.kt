@@ -168,12 +168,13 @@ fun MiniplayerWindow() {
     var showQueue by remember { mutableStateOf(false) }
     var queueHeight by remember { mutableStateOf(MiniplayerDefaultQueueHeight) }
     val queueOpen = showQueue && !isFocusMode
+    val lyricsLineHeight = if (Settings.shared.showLyricsOnPlayer) MiniplayerLyricsLineHeight else 0.dp
     val windowSize =
         when {
             isFocusMode -> DpSize(MiniplayerFocusSize, MiniplayerFocusSize)
-            queueOpen -> DpSize(MiniplayerWidth, queueHeight)
-            Settings.shared.showLyricsOnPlayer -> DpSize(MiniplayerWidth, MiniplayerCompactHeight + MiniplayerLyricsLineHeight)
-            else -> DpSize(MiniplayerWidth, MiniplayerCompactHeight)
+            // The lyric line sits above the queue, so it must not eat into the queue's height.
+            queueOpen -> DpSize(MiniplayerWidth, queueHeight + lyricsLineHeight)
+            else -> DpSize(MiniplayerWidth, MiniplayerCompactHeight + lyricsLineHeight)
         }
     val windowState =
         remember {

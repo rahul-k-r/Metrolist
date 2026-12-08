@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -56,11 +55,8 @@ import androidx.compose.material3.ShortNavigationBarDefaults
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.WideNavigationRail
-import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.material3.WideNavigationRailItemDefaults
-import androidx.compose.material3.WideNavigationRailValue
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteColors
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
@@ -69,7 +65,6 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldValue
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.adaptive.navigationsuite.rememberNavigationSuiteScaffoldState
-import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -460,13 +455,6 @@ private fun <T> DesktopWideNavigationRail(
     onReorderFinished: ((List<T>) -> Unit)?,
     onToggleVisibility: ((T) -> Unit)?,
 ) {
-    val railState =
-        rememberWideNavigationRailState(
-            initialValue = if (isSidebarExpanded) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed,
-        )
-    LaunchedEffect(isSidebarExpanded) {
-        if (isSidebarExpanded) railState.expand() else railState.collapse()
-    }
     val animatedWidth by animateDpAsState(
         targetValue = if (isSidebarExpanded) WideNavigationRailExpandedWidth else WideNavigationRailCollapsedWidth,
         animationSpec =
@@ -488,51 +476,44 @@ private fun <T> DesktopWideNavigationRail(
             Column(
                 modifier = Modifier.fillMaxSize(),
             ) {
-                Box(
+                // fork: a plain column instead of WideNavigationRail, which adds a fixed gap under its header and measures
+                // its content at full height below the header, so the end of a long list was cut off.
+                Column(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) {
-                    WideNavigationRail(
-                        state = railState,
-                        modifier = Modifier.fillMaxSize(),
-                        header = {
-                            if (!isSidebarExpanded && isSidebarExpandable) {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    IconButton(
-                                        onClick = onToggleSidebar,
-                                        modifier = Modifier.size(48.dp),
-                                        shapes = IconButtonDefaults.shapes(),
-                                    ) {
-                                        Icon(
-                                            MetrolistIcons.Filled.Menu,
-                                            contentDescription = stringResource(Res.string.expand_sidebar),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    }
-                                }
-                            } else {
-                                navigationHeader(
-                                    if (isSidebarExpanded) {
-                                        NavigationSuiteType.WideNavigationRailExpanded
-                                    } else {
-                                        NavigationSuiteType.WideNavigationRailCollapsed
-                                    },
+                    if (!isSidebarExpanded && isSidebarExpandable) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            IconButton(
+                                onClick = onToggleSidebar,
+                                modifier = Modifier.size(48.dp),
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    MetrolistIcons.Filled.Menu,
+                                    contentDescription = stringResource(Res.string.expand_sidebar),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
-                        },
-                        colors =
-                            WideNavigationRailDefaults.colors(
-                                containerColor = Color.Transparent,
-                            ),
-                        contentPadding =
+                        }
+                    } else {
+                        navigationHeader(
                             if (isSidebarExpanded) {
-                                PaddingValues(horizontal = 4.dp)
+                                NavigationSuiteType.WideNavigationRailExpanded
                             } else {
-                                PaddingValues(0.dp)
+                                NavigationSuiteType.WideNavigationRailCollapsed
                             },
+                        )
+                    }
+                    Box(
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(horizontal = if (isSidebarExpanded) 4.dp else 0.dp),
                     ) {
                         if (isEditing && onReorderFinished != null && onToggleVisibility != null) {
                             val haptics = rememberMetrolistHaptics()
@@ -571,6 +552,8 @@ private fun <T> DesktopWideNavigationRail(
                                         )
                                     }
                                 }
+                                // fork: extras such as the desktop playlists provide their own edit UI.
+                                navigationExtras?.let { extras -> item(key = "navigationExtras") { extras(isSidebarExpanded) } }
                             }
                         } else {
                             Column(

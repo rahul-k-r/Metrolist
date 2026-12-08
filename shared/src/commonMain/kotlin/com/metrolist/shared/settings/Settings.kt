@@ -1097,6 +1097,10 @@ class Settings(
             NavItem(NavigationId.LISTEN_TOGETHER),
         ).joinToString(",") { "${it.id}:${it.visible}" },
     )
+
+    /** Desktop sidebar playlist IDs without the VL prefix, one per line: the user's order, and the ones hidden. */
+    var sidebarPlaylistOrder by preference("")
+    var sidebarHiddenPlaylists by preference("")
     var desktopWindowPosition by preference(DesktopWindowPositionKey, "")
     var desktopWindowPlacement by preference(DesktopWindowPlacementKey, "")
     var savedWidth by preference(1080)

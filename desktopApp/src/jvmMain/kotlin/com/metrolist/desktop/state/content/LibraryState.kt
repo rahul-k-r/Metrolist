@@ -73,6 +73,32 @@ object LibraryState {
         Settings.shared.updateDefaultOpenTab(Settings.shared.desktopDefaultOpenTab())
     }
 
+    var sidebarPlaylistOrder by mutableStateOf(
+        Settings.shared.sidebarPlaylistOrder
+            .lines()
+            .filter(String::isNotBlank),
+    )
+        private set
+
+    var sidebarHiddenPlaylists by mutableStateOf(
+        Settings.shared.sidebarHiddenPlaylists
+            .lines()
+            .filter(String::isNotBlank)
+            .toSet(),
+    )
+        private set
+
+    /** Saves [shownKeys] as the new order, keeping the place of saved playlists not currently loaded. */
+    fun saveSidebarPlaylistOrder(shownKeys: List<String>) {
+        sidebarPlaylistOrder = shownKeys + sidebarPlaylistOrder.filterNot { it in shownKeys }
+        Settings.shared.sidebarPlaylistOrder = sidebarPlaylistOrder.joinToString("\n")
+    }
+
+    fun toggleSidebarPlaylist(key: String) {
+        sidebarHiddenPlaylists = if (key in sidebarHiddenPlaylists) sidebarHiddenPlaylists - key else sidebarHiddenPlaylists + key
+        Settings.shared.sidebarHiddenPlaylists = sidebarHiddenPlaylists.joinToString("\n")
+    }
+
     fun navigateToAutoPlaylist(type: String) {
         DesktopNavigation.navigate(Screen.AutoPlaylist(type))
     }

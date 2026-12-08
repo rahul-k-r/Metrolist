@@ -7,6 +7,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,10 +41,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -105,12 +110,29 @@ fun PlayerContentColumn(
     scale: Float,
     modifier: Modifier = Modifier,
     toggleWindowFullscreen: () -> Unit,
+    onEmptyControlsClick: (() -> Unit)? = null,
 ) {
+    var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var actionRow by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // verticalScroll measures unbounded, so stretch to the viewport to keep Arrangement.Center working.
     Column(
         modifier =
             modifier
-                .verticalScrollWithDrag(rememberScrollState())
+                .onGloballyPositioned { viewport = it }
+                .then(
+                    if (onEmptyControlsClick == null) {
+                        Modifier
+                    } else {
+                        // A tap no control consumed, from the top of the action buttons down, closes the player.
+                        Modifier.pointerInput(onEmptyControlsClick) {
+                            detectTapGestures { tap ->
+                                val area = viewport ?: return@detectTapGestures
+                                val row = actionRow?.takeIf { it.isAttached } ?: return@detectTapGestures
+                                if (tap.y >= area.localPositionOf(row, Offset.Zero).y) onEmptyControlsClick()
+                            }
+                        }
+                    },
+                ).verticalScrollWithDrag(rememberScrollState())
                 .heightIn(min = availableHeight)
                 .padding(top = 78.dp * scale, bottom = 62.dp * scale),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -122,6 +144,7 @@ fun PlayerContentColumn(
             availableHeight = (availableHeight - 140.dp * scale).coerceAtLeast(0.dp),
             scale = scale,
             toggleWindowFullscreen = toggleWindowFullscreen,
+            onActionRowPositioned = { actionRow = it },
         )
     }
 }
@@ -133,6 +156,7 @@ fun PlayerCoreContent(
     availableHeight: Dp,
     scale: Float,
     toggleWindowFullscreen: () -> Unit,
+    onActionRowPositioned: (LayoutCoordinates) -> Unit = {},
 ) {
     val playerMenu = rememberCursorContextMenuState()
     val castConnection =
@@ -370,7 +394,7 @@ fun PlayerCoreContent(
             Spacer(Modifier.height(42.dp * scale))
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onGloballyPositioned(onActionRowPositioned),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

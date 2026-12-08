@@ -16,6 +16,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -546,6 +547,10 @@ private fun VideoPlayerArea(
                 },
                 onDraggingChange = { isDraggingSeekbar = it },
                 onUserInteract = resetInactivity,
+                onEmptySpaceClick = {
+                    UiState.showVideoFullscreen = false
+                    PlayerState.exitExpanded()
+                },
                 modifier = Modifier.hoverable(bottomControlsInteractionSource),
                 toggleWindowFullscreen = toggleWindowFullscreen,
                 onShowDetailsDialog = onShowDetailsDialog,
@@ -563,6 +568,7 @@ private fun FullscreenVideoControls(
     onLyricsClick: () -> Unit,
     onDraggingChange: (Boolean) -> Unit,
     onUserInteract: () -> Unit,
+    onEmptySpaceClick: () -> Unit,
     toggleWindowFullscreen: () -> Unit,
     onShowDetailsDialog: () -> Unit,
     modifier: Modifier = Modifier,
@@ -598,7 +604,9 @@ private fun FullscreenVideoControls(
                             Color.Black.copy(alpha = 0.9f),
                         ),
                     ),
-                ).padding(top = 48.dp),
+                ).padding(top = 48.dp)
+                // Below the fade, a tap no control consumed (between or around them) leaves the video view.
+                .pointerInput(onEmptySpaceClick) { detectTapGestures { onEmptySpaceClick() } },
     ) {
         val controlsWidth = maxWidth
         // Component fit: the vintage and classic wide controls need 960 dp of bar.

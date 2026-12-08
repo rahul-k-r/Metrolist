@@ -118,6 +118,7 @@ fun FullscreenContentLayout(
                         scale = scale,
                         modifier = Modifier.weight(1f).fillMaxHeight().padding(end = 40.dp * scale * lyricsFraction),
                         toggleWindowFullscreen = toggleWindowFullscreen,
+                        onEmptyControlsClick = closeExpandedPlayer,
                     )
 
                     if (lyricsFraction > 0.001f) {

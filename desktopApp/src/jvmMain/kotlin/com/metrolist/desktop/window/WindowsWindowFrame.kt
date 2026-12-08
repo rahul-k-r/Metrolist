@@ -70,9 +70,12 @@ import com.metrolist.desktop.state.playback.PlayerState
 import com.metrolist.desktop.ui.components.DesktopTitleBarHeight
 import com.metrolist.desktop.utils.AppLogger
 import com.metrolist.desktop.utils.TaskbarProgressManager
+import androidx.compose.ui.awt.ComposeWindow
 import com.metrolist.desktop.window.jna.ComposeWindowProcedure
 import com.metrolist.desktop.window.jna.User32Extend
 import com.metrolist.desktop.window.jna.structure.WinUserConst.HTCLIENT
+import com.metrolist.desktop.window.jna.structure.isWindows10OrLater
+import com.metrolist.shared.utils.OsUtil
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.close
@@ -369,6 +372,28 @@ val ExitFullscreenIcon: ImageVector =
             }
         }.build()
 
+// EDT only. Holds each window's procedure for the window's lifetime: a collected JNA callback crashes the process.
+private val windowsFrameProcedures = java.util.WeakHashMap<ComposeWindow, ComposeWindowProcedure>()
+
+private fun obtainWindowsFrameProcedure(window: ComposeWindow): ComposeWindowProcedure =
+    windowsFrameProcedures.getOrPut(window) {
+        ComposeWindowProcedure(window = window, hitTest = { _, _ -> HTCLIENT }, onWindowInsetUpdate = {})
+    }
+
+/**
+ * Installs the custom frame and the transparent Skia layer before the main window is first shown. Installing them
+ * after the startup screen changed the client area and Skia surface on screen, which showed background along the
+ * bottom and right edges until the content caught up.
+ */
+internal fun prepareWindowsWindowFrame(window: ComposeWindow) {
+    if (!OsUtil.isWindows || !isWindows10OrLater()) return
+    runCatching {
+        if (!window.isDisplayable) window.addNotify()
+        window.findSkiaLayer()?.transparency = true
+        obtainWindowsFrameProcedure(window)
+    }.onFailure { AppLogger.warning("WindowsWindow", "Early frame setup failed", it) }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FrameWindowScope.WindowsWindowFrame(
@@ -396,13 +421,13 @@ fun FrameWindowScope.WindowsWindowFrame(
 
     val procedure =
         remember(window) {
-            ComposeWindowProcedure(
-                window = window,
+            obtainWindowsFrameProcedure(window).apply {
                 hitTest = { x, y ->
                     captionHitTest.hitTest(x, y, PlayerState.isExpanded, layoutHitTestOwner::overlayHitTest, layoutHitTestOwner::hitTest)
-                },
-                onWindowInsetUpdate = { paddingInset.insets = it },
-            )
+                }
+                onWindowInsetUpdate = { paddingInset.insets = it }
+                lastInsets?.let { paddingInset.insets = it }
+            }
         }
 
     val previousIcon = remember { TaskbarIconSource.FromFile(IconResources.toTempFile("previous.ico")) }

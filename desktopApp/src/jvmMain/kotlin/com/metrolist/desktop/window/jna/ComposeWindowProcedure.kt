@@ -68,9 +68,25 @@ import java.awt.Window
 
 internal class ComposeWindowProcedure(
     private val window: Window,
-    private val hitTest: (x: Float, y: Float) -> Int,
-    private val onWindowInsetUpdate: (WindowInsets) -> Unit,
+    hitTest: (x: Float, y: Float) -> Int,
+    onWindowInsetUpdate: (WindowInsets) -> Unit,
 ) : WindowProcedure {
+    // Swappable: the procedure is installed before the window is first shown, then the full UI takes it over.
+    @Volatile
+    var hitTest: (x: Float, y: Float) -> Int = hitTest
+
+    @Volatile
+    var onWindowInsetUpdate: (WindowInsets) -> Unit = onWindowInsetUpdate
+
+    @Volatile
+    var lastInsets: WindowInsets? = null
+        private set
+
+    private fun publishInsets(insets: WindowInsets) {
+        lastInsets = insets
+        onWindowInsetUpdate(insets)
+    }
+
     private companion object {
         const val WM_NCDESTROY = 0x0082
         const val WM_COMMAND = 0x0111
@@ -135,7 +151,7 @@ internal class ComposeWindowProcedure(
                     val verticalPadding = frameY
                     hitResult =
                         when {
-                            isMaximized -> hitTest(x, y)
+                            isMaximized -> this.hitTest(x, y)
                             x <= horizontalPadding && y > verticalPadding && y < height - verticalPadding -> HTLEFT
                             x <= horizontalPadding && y <= verticalPadding -> HTTOPLEFT
                             x <= horizontalPadding -> HTBOTTOMLEFT
@@ -148,7 +164,7 @@ internal class ComposeWindowProcedure(
                             y >= height - verticalPadding && x > horizontalPadding && x < width - horizontalPadding -> HTBOTTOM
                             y >= height - verticalPadding && x <= horizontalPadding -> HTBOTTOMLEFT
                             y >= height - verticalPadding -> HTBOTTOMRIGHT
-                            else -> hitTest(x, y)
+                            else -> this.hitTest(x, y)
                         }
                     hitResult
                 },
@@ -180,7 +196,7 @@ internal class ComposeWindowProcedure(
         }
         if (isFullscreen) {
             if (uMsg == WM_NCCALCSIZE) {
-                onWindowInsetUpdate(WindowInsets(0, 0, 0, 0))
+                publishInsets(WindowInsets(0, 0, 0, 0))
                 return LRESULT(0)
             }
             return User32Extend.instance?.CallWindowProc(defaultWindowProcedure, hWnd, uMsg, wParam, lParam)
@@ -200,7 +216,7 @@ internal class ComposeWindowProcedure(
                     edgeY = user32.GetSystemMetricsForDpi(WinUser.SM_CYEDGE, dpi)
                     padding = user32.GetSystemMetricsForDpi(WinUser.SM_CXPADDEDBORDER, dpi)
                     isMaximized = user32.isWindowInMaximized(hWnd)
-                    onWindowInsetUpdate(
+                    publishInsets(
                         WindowInsets(
                             left =
                                 if (isMaximized) {

@@ -171,10 +171,13 @@ import com.metrolist.desktop.window.IconResources
 import com.metrolist.desktop.window.LinuxWindowFrame
 import com.metrolist.desktop.window.WindowFrame
 import com.metrolist.desktop.window.WindowVisibility
+import com.metrolist.desktop.window.WindowsLaunchCloak
+import com.metrolist.desktop.window.prepareWindowsWindowFrame
 import com.metrolist.desktop.window.asComposeFrameWindowScope
 import com.metrolist.desktop.window.desktopApplication
 import com.metrolist.desktop.window.findRenderApi
 import com.metrolist.desktop.window.findSkiaLayer
+import com.metrolist.desktop.window.jna.WindowsBackgroundEraser
 import com.metrolist.desktop.window.restoreWindowPosition
 import com.metrolist.desktop.window.runOnDesktopUiThread
 import com.metrolist.desktop.window.setWindowPlacement
@@ -747,6 +750,7 @@ private fun DesktopWindowScope.WindowsWindowBackground(color: Color) {
             layer.background = background
             layer.canvas.background = background
         }
+        WindowsBackgroundEraser.apply(window, background)
     }
 }
 
@@ -1518,6 +1522,8 @@ private fun runDesktopApp(args: Array<String>) {
             icon = dynamicIcon,
             minimumSize = DpSize(800.dp, 500.dp),
         ) {
+            (awtFrame as? ComposeWindow)?.let { frame -> remember(frame) { prepareWindowsWindowFrame(frame) } }
+            if (!startHidden) WindowsLaunchCloak(awtFrame, startup.firstFrame)
             LaunchedEffect(awtFrame, taoWindow) {
                 // Started to the tray: startup already stopped waiting for this window, which stays hidden.
                 if (startHidden) return@LaunchedEffect

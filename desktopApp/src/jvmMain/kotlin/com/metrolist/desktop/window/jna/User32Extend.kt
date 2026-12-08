@@ -5,6 +5,8 @@ import com.sun.jna.Native
 import com.sun.jna.Platform
 import com.sun.jna.platform.win32.BaseTSD.LONG_PTR
 import com.sun.jna.platform.win32.User32
+import com.sun.jna.platform.win32.WinDef.HBRUSH
+import com.sun.jna.platform.win32.WinDef.HDC
 import com.sun.jna.platform.win32.WinDef.HMENU
 import com.sun.jna.platform.win32.WinDef.HWND
 import com.sun.jna.platform.win32.WinDef.LPARAM
@@ -47,6 +49,12 @@ internal interface User32Extend : User32 {
         uParam: WPARAM,
         lParam: LPARAM,
     ): LRESULT
+
+    fun FillRect(
+        hDC: HDC,
+        lprc: RECT,
+        hbr: HBRUSH,
+    ): Int
 
     fun GetSystemMetricsForDpi(
         nIndex: Int,

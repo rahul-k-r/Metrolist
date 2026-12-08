@@ -1501,8 +1501,10 @@ private fun runDesktopApp(args: Array<String>) {
         }
 
         val appTitle = if (BuildConfig.DEBUG) "Metrolist Debug" else "Metrolist"
+        // PlayerState is created by initializeBackend on a background thread. Reading it before backendReady can see
+        // states newer than this composition's snapshot, which Compose rejects (a slow start such as a DB migration).
         val windowTitle =
-            PlayerState.currentTrack?.takeIf { it.title.isNotBlank() }?.let { track ->
+            (if (backendReady) PlayerState.currentTrack else null)?.takeIf { it.title.isNotBlank() }?.let { track ->
                 val artists = track.artists.joinToString { it.displayName }
                 if (artists.isBlank()) track.title else stringResource(Res.string.window_title_now_playing, track.title, artists)
             } ?: appTitle

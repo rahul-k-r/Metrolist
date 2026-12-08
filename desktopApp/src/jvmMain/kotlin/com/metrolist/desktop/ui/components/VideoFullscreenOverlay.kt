@@ -547,10 +547,7 @@ private fun VideoPlayerArea(
                 },
                 onDraggingChange = { isDraggingSeekbar = it },
                 onUserInteract = resetInactivity,
-                onEmptySpaceClick = {
-                    UiState.showVideoFullscreen = false
-                    PlayerState.exitExpanded()
-                },
+                onEmptySpaceClick = PlayerState::leaveVideoFullscreen,
                 modifier = Modifier.hoverable(bottomControlsInteractionSource),
                 toggleWindowFullscreen = toggleWindowFullscreen,
                 onShowDetailsDialog = onShowDetailsDialog,
@@ -558,6 +555,9 @@ private fun VideoPlayerArea(
         }
     }
 }
+
+// Disabled controls don't consume taps, so without this they would count as empty space and close the video.
+private fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) { detectTapGestures {} }
 
 @Composable
 private fun FullscreenVideoControls(
@@ -625,7 +625,7 @@ private fun FullscreenVideoControls(
                 if (isLive) {
                     LiveBadge()
                     LiveProgressBar(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).swallowTaps(),
                         color = colorScheme.primary,
                     )
                     val elapsedPosition = PlayerState.player.currentPosition.collectAsState(0L)
@@ -676,7 +676,7 @@ private fun FullscreenVideoControls(
                         color = colorScheme.primary,
                         bufferedValue = PlayerState.bufferedProgress,
                         enabled = canSeek,
-                        modifier = Modifier.weight(1f).onSizeChanged { sliderWidthPx = it.width },
+                        modifier = Modifier.weight(1f).onSizeChanged { sliderWidthPx = it.width }.swallowTaps(),
                     )
                     Text(
                         text = formatDuration(duration),
@@ -854,7 +854,7 @@ private fun FullscreenVideoControls(
                                     iconSize = if (isWideControls) 48.dp else 38.dp,
                                     playIconSize = if (isWideControls) 56.dp else 46.dp,
                                     spacing = if (isWideControls) 20.dp else 12.dp,
-                                    modifier = Modifier.widthIn(max = if (isWideControls) 320.dp else 240.dp),
+                                    modifier = Modifier.widthIn(max = if (isWideControls) 320.dp else 240.dp).swallowTaps(),
                                 )
                             } else {
                                 PlayerPrimaryControls(
@@ -879,7 +879,7 @@ private fun FullscreenVideoControls(
                                         onUserInteract()
                                         PlayerState.skipNext()
                                     },
-                                    modifier = Modifier.widthIn(max = if (isWideControls) 280.dp else 200.dp),
+                                    modifier = Modifier.widthIn(max = if (isWideControls) 280.dp else 200.dp).swallowTaps(),
                                     buttonHeight = 52.dp,
                                     showLabels = isWideControls,
                                     useRoundedRect = Settings.shared.useRoundedRectPlayButton,

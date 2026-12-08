@@ -324,7 +324,7 @@ private fun DesktopNavigationScaffold(
             }
         },
         navigationExtras = { expanded -> SidebarPlaylists(expanded) },
-        editSection = sidebarPlaylistEditSection(),
+        editSection = if (LibraryState.isEditingSidebar) sidebarPlaylistEditSection() else null,
         isEditing = LibraryState.isEditingSidebar,
         onReorderFinished = { order ->
             LibraryState.saveSidebarNavItems(reorderSidebarNavItems(LibraryState.sidebarNavItems, order))

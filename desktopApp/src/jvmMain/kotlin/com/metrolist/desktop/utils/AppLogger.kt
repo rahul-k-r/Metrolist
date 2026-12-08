@@ -8,20 +8,26 @@ package com.metrolist.desktop.utils
 import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.utils.LogBridge
 import com.metrolist.shared.utils.XdgUtils
+import com.metrolist.shared.utils.redactDiagnosticText
+import com.metrolist.shared.youtube.playback.PlaybackEventLevel
+import com.metrolist.shared.youtube.playback.PlaybackEventLog
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.EOFException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.io.PrintStream
 import java.io.PrintWriter
-import java.io.RandomAccessFile
 import java.io.StringWriter
+import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -49,6 +55,7 @@ object AppLogger {
     private var originalOut: PrintStream? = null
     private var originalErr: PrintStream? = null
     private var flushJob: Job? = null
+    private val flushRequests = Channel<Unit>(Channel.CONFLATED)
     private var scope: CoroutineScope? = null
     private val detailedLoggingEnabled = AtomicBoolean(false)
 
@@ -121,7 +128,7 @@ object AppLogger {
 
         flushJob =
             scope?.launch(writerDispatcher) {
-                while (true) {
+                for (request in flushRequests) {
                     delay(250.milliseconds)
                     flush()
                 }
@@ -215,6 +222,15 @@ object AppLogger {
         if (!isInitialized.get()) return
         if (!detailedLoggingEnabled.get() && level < Level.WARNING) return
 
+        if (level >= Level.WARNING && tag != "STDERR" && tag != "FFmpeg") {
+            PlaybackEventLog.captureApplicationFailure(
+                level = if (level == Level.ERROR) PlaybackEventLevel.ERROR else PlaybackEventLevel.WARN,
+                tag = tag,
+                message = message,
+                error = throwable,
+            )
+        }
+
         val entry =
             LogEntry(
                 timestamp = System.currentTimeMillis(),
@@ -228,6 +244,7 @@ object AppLogger {
         synchronized(bufferLock) {
             if (logBuffer.size == LOG_BUFFER_SIZE) logBuffer.removeFirst()
             logBuffer.addLast(entry)
+            flushRequests.trySend(Unit)
         }
     }
 
@@ -310,7 +327,7 @@ object AppLogger {
     }
 
     internal fun sanitize(value: String): String =
-        value
+        redactDiagnosticText(value)
             .replace(sensitiveQueryRegex, "$1<redacted>")
             .replace(sensitiveHeaderRegex, "$1: <redacted>")
             .replace(urlCredentialsRegex, "$1<redacted>@")
@@ -330,6 +347,7 @@ object AppLogger {
     internal fun flush(openOutput: (File) -> OutputStream) {
         val batch =
             synchronized(bufferLock) {
+                flushRequests.tryReceive()
                 if (logBuffer.isEmpty()) return
                 logBuffer.also { logBuffer = ArrayDeque(LOG_BUFFER_SIZE) }
             }
@@ -372,6 +390,7 @@ object AppLogger {
                 batch.addAll(logBuffer)
                 while (batch.size > LOG_BUFFER_SIZE) batch.removeFirst()
                 logBuffer = batch
+                flushRequests.trySend(Unit)
             }
             originalErr?.println("Failed to flush logs: ${sanitize(e.toString())}")
         }
@@ -430,10 +449,25 @@ internal fun readLogTail(
     file: File,
     maxChars: Int = 10_000,
 ): String =
-    RandomAccessFile(file, "r").use { input ->
-        val length = input.length()
-        val bytes = ByteArray(minOf(length, maxChars.toLong() * 4).toInt())
-        input.seek(length - bytes.size)
-        input.readFully(bytes)
-        bytes.decodeToString().takeLast(maxChars)
+    Files.newByteChannel(file.toPath()).use { input ->
+        val length = input.size()
+        val bytes = ByteBuffer.allocate(minOf(length, maxChars.toLong() * 4).toInt())
+        input.position(length - bytes.capacity())
+        while (bytes.hasRemaining()) {
+            if (input.read(bytes) == -1) throw EOFException()
+        }
+        bytes.array().decodeToString().takeLast(maxChars)
     }
+
+internal fun readLogPreview(files: List<File>): String =
+    files
+        .asSequence()
+        .mapNotNull { file ->
+            try {
+                "--- ${file.name} ---\n${readLogTail(file)}"
+            } catch (_: NoSuchFileException) {
+                // Rotation may move the path after the dialog listed it.
+                null
+            }
+        }.take(3)
+        .joinToString("\n\n---\n\n")

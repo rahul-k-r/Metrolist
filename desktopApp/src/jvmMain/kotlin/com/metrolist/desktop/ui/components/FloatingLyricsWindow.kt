@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import com.metrolist.desktop.state.playback.ListenTogetherState
@@ -61,7 +60,10 @@ import com.metrolist.desktop.state.playback.LyricsState
 import com.metrolist.desktop.state.playback.PlayerState
 import com.metrolist.desktop.ui.DesktopDensityProvider
 import com.metrolist.desktop.ui.theme.MetrolistTheme
+import com.metrolist.desktop.utils.WindowDragHandle
+import com.metrolist.desktop.window.DesktopWindow
 import com.metrolist.desktop.window.WindowVisibility
+import com.metrolist.desktop.window.asComposeFrameWindowScope
 import com.metrolist.desktop.window.registerGlobalHotkey
 import com.metrolist.desktop.window.setWindowClickThrough
 import com.metrolist.desktop.window.setWindowHiddenFromCapture
@@ -154,7 +156,7 @@ fun FloatingLyricsWindow() {
     val canBeTranslucent = !OsUtil.isLinux
     val translucent = canBeTranslucent && Settings.shared.floatingLyricsTranslucent
 
-    Window(
+    DesktopWindow(
         onCloseRequest = { PlayerState.showFloatingLyrics = false },
         title = stringResource(Res.string.floating_lyrics),
         state = windowState,
@@ -163,8 +165,10 @@ fun FloatingLyricsWindow() {
         resizable = true,
         alwaysOnTop = true,
     ) {
-        LaunchedEffect(window, hideFromCapture) { setWindowHiddenFromCapture(window, hideFromCapture) }
-        LaunchedEffect(window, clickThrough) { setWindowClickThrough(window, clickThrough) }
+        // Capture exclusion and click-through are Win32/AWT window styles; a native Wayland (Tao) window has neither.
+        val frame = awtFrame
+        LaunchedEffect(frame, hideFromCapture) { frame?.let { setWindowHiddenFromCapture(it, hideFromCapture) } }
+        LaunchedEffect(frame, clickThrough) { frame?.let { setWindowClickThrough(it, clickThrough) } }
         val track = PlayerState.currentTrack
         LaunchedEffect(track?.id, Settings.shared.lyricsProviderOrder, Settings.shared.lyricsEnabledProviders) {
             if (track != null) LyricsState.fetchLyrics(track)
@@ -173,7 +177,8 @@ fun FloatingLyricsWindow() {
             // The main window's own copy stops running while it is hidden in the tray, which froze the accent colours.
             UpdateArtworkTheme()
             MetrolistTheme {
-                WindowVisibility(window) {
+                WindowVisibility(this@DesktopWindow, windowState) {
+                    val composeFrameScope = asComposeFrameWindowScope()
                     val colors = MaterialTheme.colorScheme
                     val contentColor = colors.onSurface.copy(alpha = if (translucent) FLOATING_LYRICS_TRANSLUCENT_TEXT_ALPHA else 1f)
                     val background = colors.surface.copy(alpha = if (translucent) FLOATING_LYRICS_TRANSLUCENT_BACKGROUND_ALPHA else 1f)
@@ -188,20 +193,29 @@ fun FloatingLyricsWindow() {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 // Everything above the controls drags the window. The lyrics keep their own drag-to-scroll
                                 // (children consume the gesture first), so the padding around them is the grab edge.
-                                WindowDraggableArea(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    Column(modifier = Modifier.fillMaxSize()) {
-                                        // While clicks pass through, the buttons could not be used, so only the lyrics stay.
-                                        if (!clickThrough) {
-                                            FloatingLyricsHeader(
-                                                contentColor = contentColor,
-                                                hideFromCapture = hideFromCapture,
-                                                translucent = translucent,
-                                                canBeTranslucent = canBeTranslucent,
-                                                visible = hovered,
-                                            )
-                                        }
-                                        Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                                            DesktopLyricsContent(textColor = contentColor)
+                                val dragArea: @Composable (@Composable () -> Unit) -> Unit = { inner ->
+                                    if (composeFrameScope != null) {
+                                        composeFrameScope.WindowDraggableArea(modifier = Modifier.fillMaxSize()) { inner() }
+                                    } else {
+                                        WindowDragHandle(isMaximized = false, onRestoreFromMaximized = {}) { inner() }
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    dragArea {
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            // While clicks pass through, the buttons could not be used, so only the lyrics stay.
+                                            if (!clickThrough) {
+                                                FloatingLyricsHeader(
+                                                    contentColor = contentColor,
+                                                    hideFromCapture = hideFromCapture,
+                                                    translucent = translucent,
+                                                    canBeTranslucent = canBeTranslucent,
+                                                    visible = hovered,
+                                                )
+                                            }
+                                            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+                                                DesktopLyricsContent(textColor = contentColor)
+                                            }
                                         }
                                     }
                                 }

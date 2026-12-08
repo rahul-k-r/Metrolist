@@ -41,6 +41,7 @@ class LyricsSyncPersistenceTest {
                         videoId: String?,
                         provider: LyricsProvider,
                         isVideoContext: Boolean,
+                        singleAttempt: Boolean,
                     ) = LyricsWithProvider("", "LrcLib")
                 },
                 LyricsTranslationClient(HttpClient(MockEngine { error("unused") })),

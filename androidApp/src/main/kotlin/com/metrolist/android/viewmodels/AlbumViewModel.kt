@@ -7,10 +7,11 @@ import com.metrolist.shared.api.YouTubeRepository
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.AlbumLikeState
+import com.metrolist.shared.state.AlbumLikeToggleAlreadyInProgressException
 import com.metrolist.shared.state.GlobalYouTubeRepository
-import com.metrolist.shared.viewmodels.AlbumViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import com.metrolist.shared.viewmodels.AlbumViewModel as SharedAlbumViewModel
 
 class AlbumViewModel(
     val albumId: String? = null,
@@ -27,16 +29,7 @@ class AlbumViewModel(
     private val applicationScope: CoroutineScope,
     repository: YouTubeRepository = GlobalYouTubeRepository.instance,
 ) : ViewModel() {
-    private val sharedViewModel =
-        AlbumViewModel(albumId, viewModelScope, repository)
-
-    val albumPage = sharedViewModel.albumPage
-    val albumInfo = sharedViewModel.albumInfo
-    val songs = sharedViewModel.songs
-    val isLoading = sharedViewModel.isLoading
-    val isLoadingMore = sharedViewModel.isLoadingMore
-    val errorMessage = sharedViewModel.errorMessage
-    val selectedAlbumId = sharedViewModel.selectedAlbumId
+    val shared = SharedAlbumViewModel(albumId, viewModelScope, repository)
     private val _isFavorite = MutableStateFlow(false)
     val isFavorite = _isFavorite.asStateFlow()
     private var favoriteJob: Job? = null
@@ -45,18 +38,10 @@ class AlbumViewModel(
         albumId?.let(::refreshFavorite)
     }
 
-    fun loadAlbum() = sharedViewModel.loadAlbum()
-
     fun loadAlbum(albumId: String) {
-        sharedViewModel.loadAlbum(albumId)
+        shared.loadAlbum(albumId)
         refreshFavorite(albumId)
     }
-
-    fun refresh() = sharedViewModel.refresh()
-
-    fun loadMore(lastVisibleSongIndex: Int) = sharedViewModel.loadMore(lastVisibleSongIndex)
-
-    suspend fun allSongs(): List<SongItem> = sharedViewModel.allSongs()
 
     fun toggleFavorite(
         album: AlbumItem,
@@ -64,17 +49,28 @@ class AlbumViewModel(
     ) {
         if (savingFavorite) return
         savingFavorite = true
-        val cursor = albumPage.value?.takeIf { it.album.id == album.id }?.playlistPage
+        val cursor =
+            shared.albumPage.value
+                ?.takeIf { it.album.id == album.id }
+                ?.playlistPage
+                ?.takeIf { it.hasMore }
         AlbumLikeState.toggleAlbumLike(album, songs) { result ->
             savingFavorite = false
             result
                 .onSuccess { liked ->
-                    if (selectedAlbumId.value == album.id) _isFavorite.value = liked
-                    if (shouldAutoDownloadLikedAlbum(liked, Settings.shared.autoDownloadSavedCollections, songs.size)) {
+                    if (shared.selectedAlbumId.value == album.id) _isFavorite.value = liked
+                    if (shouldAutoDownloadLikedAlbum(liked, Settings.shared.autoDownloadSavedCollections, songs.size, cursor != null)) {
                         applicationScope.launch(Dispatchers.IO) {
                             try {
-                                val allSongs = cursor?.let { GlobalYouTubeRepository.instance.completePlaylistPage(it).songs } ?: songs
-                                downloadManager.downloadAll(allSongs)
+                                val allSongs =
+                                    songsForLikedAlbumDownload(songs, cursor != null) {
+                                        GlobalYouTubeRepository.instance
+                                            .completePlaylistPage(
+                                                checkNotNull(cursor),
+                                                applyContentFilters = false,
+                                            ).songs
+                                    }
+                                if (allSongs.isNotEmpty()) downloadManager.downloadAll(allSongs)
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -83,7 +79,7 @@ class AlbumViewModel(
                         }
                     }
                 }.onFailure {
-                    _favoriteFailed.value = true
+                    if (it !is AlbumLikeToggleAlreadyInProgressException) _favoriteFailed.value = true
                 }
         }
     }
@@ -111,4 +107,11 @@ internal fun shouldAutoDownloadLikedAlbum(
     isLiked: Boolean,
     autoDownloadOnLike: Boolean,
     songCount: Int,
-): Boolean = isLiked && autoDownloadOnLike && songCount > 0
+    hasMoreSongs: Boolean,
+): Boolean = isLiked && autoDownloadOnLike && (songCount > 0 || hasMoreSongs)
+
+internal suspend fun songsForLikedAlbumDownload(
+    visibleSongs: List<SongItem>,
+    hasMoreSongs: Boolean,
+    loadComplete: suspend () -> List<SongItem>,
+): List<SongItem> = BlockedContent.filterPlayableSongs(if (hasMoreSongs) loadComplete() else visibleSongs)

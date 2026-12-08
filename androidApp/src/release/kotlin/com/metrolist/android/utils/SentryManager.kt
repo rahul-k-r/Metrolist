@@ -7,16 +7,17 @@ package com.metrolist.android.utils
 
 import android.app.Application
 import com.metrolist.shared.BuildConfig
+import com.metrolist.shared.playback.PlaybackClientStats
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.utils.PLAYBACK_CLIENT_STATS_MESSAGE
+import com.metrolist.shared.utils.PLAYBACK_FAILURE_LOG_PREFIX
 import com.metrolist.shared.utils.isCrashReportingAvailable
-import com.metrolist.shared.utils.redactDiagnosticText
-import com.metrolist.shared.utils.redactDiagnosticUrl
-import io.sentry.Breadcrumb
+import com.metrolist.shared.utils.sanitizeBreadcrumb
+import com.metrolist.shared.utils.sanitizeSentryEvent
+import com.metrolist.shared.utils.sendPlaybackClientStats
 import io.sentry.Sentry
-import io.sentry.SentryEvent
 import io.sentry.SentryOptions
 import io.sentry.android.core.SentryAndroid
-import io.sentry.protocol.Request
 
 internal fun androidSentryRelease(version: String): String = "com.metrolist.music.kmp@$version"
 
@@ -33,6 +34,11 @@ object SentryManager {
     fun setEnabled(enabled: Boolean) {
         Settings.shared.sentryEnabled = enabled
         applyEnabled(enabled)
+    }
+
+    suspend fun reportPlaybackClientStats() {
+        val report = PlaybackClientStats.takeReportOnLaunch() ?: return
+        if (Sentry.isEnabled()) sendPlaybackClientStats(report)
     }
 
     private fun applyEnabled(enabled: Boolean) {
@@ -58,6 +64,11 @@ object SentryManager {
             options.isTombstoneEnabled = true
             options.isAttachRawTombstone = true
             options.addInAppInclude("com.metrolist")
+            options.logs.isEnabled = true
+            options.logs.beforeSend =
+                SentryOptions.Logs.BeforeSendLogCallback { log ->
+                    log.takeIf { it.body == PLAYBACK_CLIENT_STATS_MESSAGE || it.body.startsWith(PLAYBACK_FAILURE_LOG_PREFIX) }
+                }
             options.beforeBreadcrumb =
                 SentryOptions.BeforeBreadcrumbCallback { breadcrumb, _ ->
                     sanitizeBreadcrumb(breadcrumb)
@@ -68,39 +79,4 @@ object SentryManager {
                 }
         }
     }
-}
-
-internal fun sanitizeSentryEvent(event: SentryEvent): SentryEvent {
-    event.serverName = null
-    event.request =
-        event.request?.let { request ->
-            Request().apply {
-                url = request.url?.let(::redactDiagnosticUrl)
-                method = request.method
-            }
-        }
-    event.message?.let { message ->
-        message.formatted = message.formatted?.let(::redactDiagnosticText)
-        message.message = message.message?.let(::redactDiagnosticText)
-        message.params = message.params?.map(::redactDiagnosticText)
-    }
-    event.throwable = null
-    event.exceptions?.forEach { exception ->
-        exception.value = exception.value?.let(::redactDiagnosticText)
-        exception.stacktrace?.frames?.forEach { it.vars = null }
-    }
-    event.threads?.forEach { thread ->
-        thread.name = thread.name?.let(::redactDiagnosticText)
-        thread.stacktrace?.frames?.forEach { it.vars = null }
-    }
-    event.breadcrumbs?.forEach(::sanitizeBreadcrumb)
-    event.extras = event.extras?.mapValues { (_, value) -> (value as? String)?.let(::redactDiagnosticText) ?: value }
-    return event
-}
-
-internal fun sanitizeBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
-    breadcrumb.message = breadcrumb.message?.let(::redactDiagnosticText)
-    breadcrumb.data.keys.removeAll { it == "http.query" || it == "http.fragment" }
-    breadcrumb.data.replaceAll { _, value -> (value as? String)?.let(::redactDiagnosticText) ?: value }
-    return breadcrumb
 }

@@ -18,12 +18,10 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -52,9 +50,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -64,14 +60,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -110,7 +103,6 @@ import com.metrolist.desktop.state.playback.LyricsState
 import com.metrolist.desktop.state.playback.PlayerState
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
-import com.metrolist.shared.generated.resources.cancel
 import com.metrolist.shared.generated.resources.close
 import com.metrolist.shared.generated.resources.expand
 import com.metrolist.shared.generated.resources.loading
@@ -120,11 +112,8 @@ import com.metrolist.shared.generated.resources.next
 import com.metrolist.shared.generated.resources.not_playing
 import com.metrolist.shared.generated.resources.pause
 import com.metrolist.shared.generated.resources.play
-import com.metrolist.shared.generated.resources.play_pause
 import com.metrolist.shared.generated.resources.playback_reconnecting
 import com.metrolist.shared.generated.resources.previous
-import com.metrolist.shared.generated.resources.sleep_timer
-import com.metrolist.shared.generated.resources.start
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.isLive
 import com.metrolist.shared.playback.SleepTimerState
@@ -133,32 +122,35 @@ import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.SliderStyle
 import com.metrolist.shared.settings.SongMarkBadges
 import com.metrolist.shared.settings.displayName
+import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.ui.components.AlertDialog
+import com.metrolist.shared.ui.components.DesktopPlayerConnectedButtonGroup
 import com.metrolist.shared.ui.components.IncognitoMarkIcon
 import com.metrolist.shared.ui.components.LiveBadge
-import com.metrolist.shared.ui.components.PlayerConnectedButtonGroup
 import com.metrolist.shared.ui.components.PlayerLikeShareButtons
 import com.metrolist.shared.ui.components.PlayerPrimaryControls
 import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.components.VintagePlayerControls
 import com.metrolist.shared.ui.components.VintagePlayerControlsText
+import com.metrolist.shared.ui.components.isLikedAsState
 import com.metrolist.shared.ui.components.rememberTrackMarquee
 import com.metrolist.shared.ui.components.sliders.PlaybackProgressSlider
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.SongDetailsContent
 import com.metrolist.shared.ui.menu.cursorContextMenu
 import com.metrolist.shared.ui.menu.rememberCursorContextMenuState
+import com.metrolist.shared.ui.navigation.AdaptiveWidthBreakpoint
 import com.metrolist.shared.ui.navigation.blockInput
 import com.metrolist.shared.ui.navigation.navigationPopupSource
-import com.metrolist.shared.ui.playback.retainPlaybackKeyFocus
 import com.metrolist.shared.ui.theme.uiEnhanced
 import com.metrolist.shared.utils.ShareUrls
 import com.metrolist.shared.utils.formatDuration
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 import org.koin.core.context.GlobalContext
 import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import com.metrolist.shared.ui.components.SleepTimerDialog as SharedSleepTimerDialog
 
@@ -168,14 +160,11 @@ fun PersistentPlayerDrawer(
     availableWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val widthClass = currentWindowAdaptiveInfoV2().windowSizeClass.minWidthDp
     val preferredWidth =
-        if (widthClass < 600) {
-            300.dp
-        } else if (widthClass < 960) {
-            320.dp
-        } else {
-            400.dp
+        when (AdaptiveWidthBreakpoint.of(currentWindowAdaptiveInfoV2().windowSizeClass.minWidthDp.dp)) {
+            AdaptiveWidthBreakpoint.COMPACT -> 300.dp
+            AdaptiveWidthBreakpoint.MEDIUM, AdaptiveWidthBreakpoint.EXPANDED -> 320.dp
+            else -> 400.dp
         }
     val drawerOpen =
         UiState.showPersistentPlayerDrawer &&
@@ -207,14 +196,11 @@ fun LyricsDrawer(
     availableWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val widthClass = currentWindowAdaptiveInfoV2().windowSizeClass.minWidthDp
     val preferredWidth =
-        if (widthClass < 600) {
-            300.dp
-        } else if (widthClass < 960) {
-            320.dp
-        } else {
-            420.dp
+        when (AdaptiveWidthBreakpoint.of(currentWindowAdaptiveInfoV2().windowSizeClass.minWidthDp.dp)) {
+            AdaptiveWidthBreakpoint.COMPACT -> 300.dp
+            AdaptiveWidthBreakpoint.MEDIUM, AdaptiveWidthBreakpoint.EXPANDED -> 320.dp
+            else -> 420.dp
         }
     val drawerOpen =
         UiState.showLyricsDrawer &&
@@ -378,6 +364,7 @@ fun PlayerSlider(
     enabled: Boolean = true,
     showThumb: Boolean = true,
     valueProvider: () -> Float = { value },
+    bufferedValueProvider: () -> Float = { bufferedValue },
 ) {
     PlaybackProgressSlider(
         value = value,
@@ -397,7 +384,7 @@ fun PlayerSlider(
                 inactiveTrackColor = color.copy(alpha = 0.24f),
                 disabledInactiveTrackColor = color.copy(alpha = 0.24f),
             ),
-        bufferedFraction = bufferedValue,
+        bufferedFraction = bufferedValueProvider(),
         modifier = modifier,
     )
 }
@@ -414,7 +401,7 @@ fun LiveProgressBar(
         onValueChange = {},
         onValueChangeFinished = {},
         style = style,
-        isPlaying = true,
+        isPlaying = PlayerState.isPlaying,
         color = color,
         bufferedValue = 1f,
         enabled = false,
@@ -428,7 +415,7 @@ fun LiveProgressBar(
 private fun StandardPlayerProgress(colorScheme: ColorScheme) {
     if (UiState.videoFullscreenObscuresPlayer) return
     val playerPosition = rememberPlaybackSecondPosition()
-    val playerBufferedPosition by PlayerState.playbackBufferedPosition.collectAsSecondsState()
+    val playerBufferedPosition = PlayerState.playbackBufferedPosition.collectAsSecondsState()
     val playerDuration by PlayerState.playbackDuration.collectAsState()
     val isPlaying = PlayerState.isPlaying
     val isListenTogetherGuest = ListenTogetherState.isListenTogetherGuest()
@@ -439,7 +426,6 @@ private fun StandardPlayerProgress(colorScheme: ColorScheme) {
     // Read the initial slider value without subscribing this row to position samples.
     val sampledProgress = if (playerDuration > 0L) PlayerState.playbackPosition.value.toFloat() / playerDuration else 0f
     val maxProgress = if (PlayerState.isCrossfading) 0.995f else 1f
-    val bufferedProgress = if (playerDuration > 0L) (playerBufferedPosition.toFloat() / playerDuration.toFloat()).coerceIn(0f, 1f) else 0f
 
     var isDragging by remember { mutableStateOf(false) }
     var pendingSeekTargetMs by remember { mutableStateOf<Long?>(null) }
@@ -532,7 +518,13 @@ private fun StandardPlayerProgress(colorScheme: ColorScheme) {
                 isPlaying = isPlaying,
                 color = colorScheme.primary,
                 modifier = Modifier.weight(1f).onSizeChanged { sliderWidthPx = it.width },
-                bufferedValue = bufferedProgress,
+                bufferedValueProvider = {
+                    if (playerDuration > 0L) {
+                        (playerBufferedPosition.value.toFloat() / playerDuration.toFloat()).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                },
                 enabled = canSeek,
             )
             Text(
@@ -552,7 +544,13 @@ fun StandardBottomPlayer(
     colorScheme: ColorScheme,
     toggleWindowFullscreen: () -> Unit,
 ) {
-    val castState by PlayerState.castManager.state.collectAsState()
+    val castConnection =
+        remember {
+            PlayerState.castManager.state
+                .map { it.isConnected }
+                .distinctUntilChanged()
+        }
+    val isCasting by castConnection.collectAsState(PlayerState.castManager.state.value.isConnected)
     val deviceConnectState by DesktopDeviceConnect.manager.remote.state
         .collectAsState()
     val isListenTogetherGuest = ListenTogetherState.isListenTogetherGuest()
@@ -589,8 +587,9 @@ fun StandardBottomPlayer(
             }
 
             val artists = PlayerState.currentTrack?.artists ?: emptyList()
-            val isLiked = PlayerState.currentTrack?.let { PlayerState.isLiked(it.id) } == true
+            val isLiked = PlayerState.currentTrack?.let { SongLikeState.isLikedAsState(it.id) } == true
 
+            // Component fit: the labeled controls and like and share buttons need 960 dp beside the track info.
             val isCompact = width < 600.dp
             val isMedium = width >= 600.dp && width < 960.dp
             val isExpanded = width >= 960.dp && width < 1280.dp
@@ -739,9 +738,9 @@ fun StandardBottomPlayer(
                                     AppState.shareLink(ShareUrls.song(track.id), track.title)
                                 }
                             },
-                            onAltShareClick = {
+                            onAltShareClick = { onCopied ->
                                 PlayerState.currentTrack?.let { track ->
-                                    AppState.shareLink(ShareUrls.song(track.id), track.title)
+                                    AppState.shareLink(ShareUrls.song(track.id), track.title, onCopied)
                                 }
                             },
                             groupHeight = 36.dp,
@@ -981,9 +980,9 @@ fun StandardBottomPlayer(
                                                 AppState.shareLink(ShareUrls.song(track.id), track.title)
                                             }
                                         },
-                                        onAltShareClick = {
+                                        onAltShareClick = { onCopied ->
                                             PlayerState.currentTrack?.let { track ->
-                                                AppState.shareLink(ShareUrls.song(track.id), track.title)
+                                                AppState.shareLink(ShareUrls.song(track.id), track.title, onCopied)
                                             }
                                         },
                                         onMoreClick = { playerMenu.openAnchored() },
@@ -1123,7 +1122,7 @@ fun StandardBottomPlayer(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        PlayerConnectedButtonGroup(
+                        DesktopPlayerConnectedButtonGroup(
                             onQueueClick = UiState::togglePersistentPlayerDrawer,
                             onLyricsClick = {
                                 LyricsState.toggleLyricsDrawer()
@@ -1155,7 +1154,7 @@ fun StandardBottomPlayer(
                                 } else {
                                     null
                                 },
-                            isCasting = castState.isConnected,
+                            isCasting = isCasting,
                             onDeviceConnectClick = UiState::toggleDeviceConnectPanel,
                             isDeviceConnectActive =
                                 UiState.showDeviceConnectPanel || deviceConnectState.sessionId != null,

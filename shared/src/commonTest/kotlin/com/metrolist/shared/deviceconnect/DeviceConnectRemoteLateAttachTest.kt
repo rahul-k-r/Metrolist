@@ -113,7 +113,7 @@ class DeviceConnectRemoteLateAttachTest {
             state = state.copy(positionMs = positionMs)
         }
 
-        override suspend fun setControllerPlayback(playback: DcLocalPlaybackState?) = Unit
+        override suspend fun setControllerPlayback(playback: DcLocalPlaybackState?, provisional: Boolean) = Unit
 
         override suspend fun setPlaying(playing: Boolean) {
             state = state.copy(playing = playing)

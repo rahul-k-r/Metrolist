@@ -6,6 +6,8 @@ import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.cast.CastDevice
@@ -49,8 +51,9 @@ fun CastDeviceDialog(
     onVolumeChange: ((Float) -> Unit)? = null,
 ) {
     if (!Settings.shared.castEnabled) return
-    DisposableEffect(Unit) {
-        onStartDiscovery()
+    val visible by LocalVisualWorkActive.current.collectAsState()
+    DisposableEffect(visible) {
+        if (visible) onStartDiscovery()
         onDispose(onStopDiscovery)
     }
     BasicAlertDialog(

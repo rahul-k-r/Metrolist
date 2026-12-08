@@ -38,6 +38,7 @@ enum class SettingsPageId {
     LYRICS,
     PRIVACY,
     ANDROID_AUTO,
+    CAR_LIGHTS,
     FONTS,
     PLAYER_STYLE,
     PLAYER_ARTWORK,
@@ -132,6 +133,9 @@ data class SharedSettingsHost(
     val onSwitchYouTubeChannel: (() -> Unit)? = null,
     val customPageIcons: Map<SettingsPageId, @Composable (Color) -> Unit> = emptyMap(),
     val pageContent: @Composable (SettingsPageId, onBack: () -> Unit, onNavigate: (SettingsPageId) -> Unit) -> Unit = { _, _, _ -> },
+    // Pages that support a pull-to-refresh gesture; the callback runs that page's refresh action.
+    val refreshablePages: Set<SettingsPageId> = emptySet(),
+    val onPageRefresh: (SettingsPageId) -> Unit = {},
     val rememberMetroEqProfilePicker: (@Composable (onPicked: (fileName: String, content: String) -> Unit) -> () -> Unit)? = null,
 )
 
@@ -235,6 +239,13 @@ enum class SettingsTone {
     NEUTRAL,
 }
 
+@Composable
+fun buildSettingsGroups(content: @Composable SettingsPageRegistryBuilder.() -> Unit): List<SettingsGroupRegistration> {
+    val builder = SettingsPageRegistryBuilder()
+    builder.content()
+    return builder.build()
+}
+
 class SettingsPageRegistryBuilder internal constructor() {
     private val groups = mutableListOf<SettingsGroupRegistration>()
 
@@ -250,6 +261,10 @@ class SettingsPageRegistryBuilder internal constructor() {
         val builder = SettingsGroupRegistryBuilder(id, title, description, enabled, footer)
         builder.content()
         groups += builder.build()
+    }
+
+    fun groups(registrations: List<SettingsGroupRegistration>) {
+        groups.addAll(registrations)
     }
 
     internal fun build(): List<SettingsGroupRegistration> = groups.toList()
@@ -464,13 +479,14 @@ internal class SettingsUiRegistryBuilder {
         subtitle: String? = null,
         icon: ImageVector,
         tone: SettingsTone,
+        searchTerms: List<String> = emptyList(),
         content: @Composable SettingsPageRegistryBuilder.() -> Unit,
     ) {
         val builder = SettingsPageRegistryBuilder()
         builder.content()
         val groups = builder.build()
         val orderedGroups = remember(id, groups) { groups.prioritized(id) }
-        pages += SettingsPageRegistration(id, title, subtitle, icon, tone, orderedGroups)
+        pages += SettingsPageRegistration(id, title, subtitle, icon, tone, orderedGroups, searchTerms = searchTerms)
     }
 
     fun customPage(

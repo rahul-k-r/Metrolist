@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,8 +49,13 @@ import com.metrolist.shared.generated.resources.android_auto_pinned_playlists
 import com.metrolist.shared.generated.resources.android_auto_pinned_playlists_count
 import com.metrolist.shared.generated.resources.android_auto_pinned_playlists_desc
 import com.metrolist.shared.generated.resources.android_auto_play_in_order
+import com.metrolist.shared.generated.resources.android_auto_play_queue
+import com.metrolist.shared.generated.resources.android_auto_play_radio
+import com.metrolist.shared.generated.resources.android_auto_play_single_song
 import com.metrolist.shared.generated.resources.android_auto_playlists_load_failed
 import com.metrolist.shared.generated.resources.android_auto_quick_add_playlist
+import com.metrolist.shared.generated.resources.android_auto_song_playback_mode
+import com.metrolist.shared.generated.resources.android_auto_song_playback_mode_desc
 import com.metrolist.shared.generated.resources.android_auto_title
 import com.metrolist.shared.generated.resources.android_auto_youtube_playlist
 import com.metrolist.shared.generated.resources.cached_playlist
@@ -70,13 +76,13 @@ import com.metrolist.shared.settings.AutomotiveAutoPlaylist
 import com.metrolist.shared.settings.AutomotivePinnedPlaylist
 import com.metrolist.shared.settings.AutomotivePinnedPlaylistPlaybackMode
 import com.metrolist.shared.settings.AutomotivePlaylistSource
+import com.metrolist.shared.settings.AutomotiveSongPlaybackMode
 import com.metrolist.shared.settings.MAX_AUTOMOTIVE_PINNED_PLAYLISTS
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.getAutomotivePinnedPlaylists
 import com.metrolist.shared.settings.setAutomotivePinnedPlaylists
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.ui.components.AlertDialog
-import com.metrolist.shared.ui.components.ContainedLoadingIndicator
 import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.components.libraryArtwork
 import com.metrolist.shared.ui.tv.tvFocusHighlight
@@ -116,10 +122,8 @@ fun AndroidAutoScreen(onNavigateBack: () -> Unit) {
                 thumbnail = libraryArtwork(playlist.id, playlist.thumbnailUrl, playlist.playlist.customThumbnailUrl),
             )
         }
-    val localBrowseIds = localPlaylists.mapNotNullTo(mutableSetOf()) { it.playlist.browseId }
     val youtubeChoices =
-        youtubePlaylists
-            .filterNot { it.id in localBrowseIds }
+        availableYoutubeAutomotivePinChoices(localPlaylists.map { it.playlist.browseId }, youtubePlaylists)
             .map { playlist ->
                 AutomotivePinnedPlaylist(
                     source = AutomotivePlaylistSource.YOUTUBE,
@@ -236,6 +240,20 @@ fun AndroidAutoScreen(onNavigateBack: () -> Unit) {
                             notifyAutomotiveLibraryChanged(context)
                         },
                     ),
+                    listChooserSettingsItem(
+                        title = stringResource(Res.string.android_auto_song_playback_mode),
+                        description = stringResource(Res.string.android_auto_song_playback_mode_desc),
+                        options = AutomotiveSongPlaybackMode.entries,
+                        selectedOption = Settings.shared.androidAutoSongPlaybackMode,
+                        optionToString = { mode ->
+                            when (mode) {
+                                AutomotiveSongPlaybackMode.QUEUE -> stringResource(Res.string.android_auto_play_queue)
+                                AutomotiveSongPlaybackMode.SINGLE_SONG -> stringResource(Res.string.android_auto_play_single_song)
+                                AutomotiveSongPlaybackMode.RADIO -> stringResource(Res.string.android_auto_play_radio)
+                            }
+                        },
+                        onOptionSelected = { mode -> Settings.shared.androidAutoSongPlaybackMode = mode },
+                    ),
                 ),
         )
     }
@@ -276,14 +294,10 @@ private fun PinnedPlaylistDialog(
                     ) { Text(stringResource(Res.string.retry)) }
                 }
                 if (loading) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        ContainedLoadingIndicator()
-                    }
-                } else if (playlists.isEmpty()) {
-                    Text(stringResource(Res.string.android_auto_no_playlists))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                if (playlists.isEmpty()) {
+                    if (!loading) Text(stringResource(Res.string.android_auto_no_playlists))
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
@@ -371,4 +385,12 @@ private fun notifyAutomotiveLibraryChanged(context: Context) {
     context.startService(
         Intent(context, MusicService::class.java).setAction(MusicService.ACTION_REFRESH_AUTOMOTIVE_LIBRARY),
     )
+}
+
+internal fun availableYoutubeAutomotivePinChoices(
+    localBrowseIds: List<String?>,
+    youtubePlaylists: List<PlaylistItem>,
+): List<PlaylistItem> {
+    val storedIds = localBrowseIds.mapNotNullTo(mutableSetOf()) { it?.removePrefix("VL")?.takeIf(String::isNotBlank) }
+    return youtubePlaylists.filterNot { it.id.removePrefix("VL") in storedIds }
 }

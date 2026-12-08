@@ -76,7 +76,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import com.materialkolor.ktx.isLight
@@ -91,8 +90,10 @@ import com.metrolist.desktop.ui.DesktopDensityProvider
 import com.metrolist.desktop.ui.theme.MetrolistTheme
 import com.metrolist.desktop.utils.ComposeTrayManager
 import com.metrolist.desktop.utils.WindowDragHandle
+import com.metrolist.desktop.window.DesktopWindow
 import com.metrolist.desktop.window.WindowVisibility
 import com.metrolist.desktop.window.WindowsMiniPlayerWindowFrame
+import com.metrolist.desktop.window.asComposeFrameWindowScope
 import com.metrolist.desktop.window.setWindowClickThrough
 import com.metrolist.desktop.window.setWindowHiddenFromCapture
 import com.metrolist.shared.generated.resources.Res
@@ -141,6 +142,9 @@ internal val MiniplayerMaxQueueHeight = 1000.dp
 private val MiniplayerDefaultQueueHeight = 560.dp
 private val VerticalResizeHandleHeight = 12.dp
 
+// Room for the synced lyric line shown when "Show lyrics on player" is on.
+private val MiniplayerLyricsLineHeight = 80.dp
+
 /** The window only grows vertically: the width is fixed and the height stays within what the queue list can use. */
 internal fun clampMiniplayerHeight(height: Dp): Dp = height.coerceIn(MiniplayerMinQueueHeight, MiniplayerMaxQueueHeight)
 
@@ -168,6 +172,7 @@ fun MiniplayerWindow() {
         when {
             isFocusMode -> DpSize(MiniplayerFocusSize, MiniplayerFocusSize)
             queueOpen -> DpSize(MiniplayerWidth, queueHeight)
+            Settings.shared.showLyricsOnPlayer -> DpSize(MiniplayerWidth, MiniplayerCompactHeight + MiniplayerLyricsLineHeight)
             else -> DpSize(MiniplayerWidth, MiniplayerCompactHeight)
         }
     val windowState =
@@ -185,7 +190,7 @@ fun MiniplayerWindow() {
     val transparentWindow = !OsUtil.isLinux
     val translucent = transparentWindow && Settings.shared.miniplayerTranslucent && !isFocusMode
 
-    Window(
+    DesktopWindow(
         onCloseRequest = { PlayerState.showMiniplayer = false },
         title = stringResource(Res.string.miniplayer),
         resizable = false,
@@ -195,8 +200,10 @@ fun MiniplayerWindow() {
         state = windowState,
         alwaysOnTop = true,
     ) {
-        LaunchedEffect(window, hideFromCapture) { setWindowHiddenFromCapture(window, hideFromCapture) }
-        LaunchedEffect(window, clickThrough) { setWindowClickThrough(window, clickThrough) }
+        // Capture exclusion and click-through are Win32/AWT window styles; a native Wayland (Tao) window has neither.
+        val frame = awtFrame
+        LaunchedEffect(frame, hideFromCapture) { frame?.let { setWindowHiddenFromCapture(it, hideFromCapture) } }
+        LaunchedEffect(frame, clickThrough) { frame?.let { setWindowClickThrough(it, clickThrough) } }
         val windowDensity = LocalDensity.current.density
         DesktopDensityProvider {
             val scale = LocalDensity.current.density / windowDensity
@@ -204,18 +211,18 @@ fun MiniplayerWindow() {
                 val target = DpSize(windowSize.width * scale, windowSize.height * scale)
                 windowState.size = target
                 // The window grows downward; pull it up so the queue and its resize handle stay on screen.
-                val config = window.graphicsConfiguration
+                val config = frame?.graphicsConfiguration
                 if (config != null) {
                     val insets = Toolkit.getDefaultToolkit().getScreenInsets(config)
                     val bounds = config.bounds
                     val y =
                         keepVerticallyOnScreen(
-                            y = window.y,
+                            y = frame.y,
                             height = target.height.value.roundToInt(),
                             top = bounds.y + insets.top,
                             bottom = bounds.y + bounds.height - insets.bottom,
                         )
-                    if (y != window.y) windowState.position = WindowPosition(window.x.dp, y.dp)
+                    if (y != frame.y) windowState.position = WindowPosition(frame.x.dp, y.dp)
                 }
             }
             // The main window's own copy stops running while it is hidden in the tray, which froze the accent colours.
@@ -224,13 +231,14 @@ fun MiniplayerWindow() {
             val playbackController = remember { DesktopPlaybackController(AppState.scope) }
             MetrolistTheme {
                 CompositionLocalProvider(LocalPlaybackController provides playbackController) {
-                    WindowVisibility(window) {
+                    WindowVisibility(this@DesktopWindow, windowState) {
+                        val composeFrameScope = asComposeFrameWindowScope()
                         val colorScheme = MaterialTheme.colorScheme
                         // The drag area moves the window even for gestures a child consumed, so the queue and its resize
                         // handle must sit outside it.
                         val dragArea: @Composable (@Composable () -> Unit) -> Unit = { inner ->
-                            if (OsUtil.isWindows) {
-                                WindowDraggableArea { inner() }
+                            if (OsUtil.isWindows && composeFrameScope != null) {
+                                composeFrameScope.WindowDraggableArea { inner() }
                             } else {
                                 WindowDragHandle(isMaximized = false, onRestoreFromMaximized = {}) { inner() }
                             }
@@ -253,9 +261,9 @@ fun MiniplayerWindow() {
                                 )
                             }
                         }
-                        if (OsUtil.isWindows) {
+                        if (OsUtil.isWindows && composeFrameScope != null) {
                             val areWeInDarkMode = remember { mutableStateOf(false) }
-                            WindowsMiniPlayerWindowFrame(
+                            composeFrameScope.WindowsMiniPlayerWindowFrame(
                                 onCloseRequest = { PlayerState.showMiniplayer = false },
                                 content = {
                                     areWeInDarkMode.value = !MaterialTheme.colorScheme.background.isLight()
@@ -538,6 +546,15 @@ private fun StandardMiniplayer(
 
                                     PlaybackControlsWithActions(colorScheme)
                                 }
+                            }
+                        }
+
+                        if (Settings.shared.showLyricsOnPlayer) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(MiniplayerLyricsLineHeight),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ActiveLyricsLine(inMiniplayer = true)
                             }
                         }
 
@@ -996,7 +1013,7 @@ internal fun MiniplayerProgress(
             style = Settings.shared.sliderStyle,
             isPlaying = PlayerState.isPlaying,
             color = colorScheme.primary,
-            bufferedValue = PlayerState.bufferedProgress,
+            bufferedValueProvider = { PlayerState.bufferedProgress },
             enabled = canSeek,
             modifier =
                 modifier

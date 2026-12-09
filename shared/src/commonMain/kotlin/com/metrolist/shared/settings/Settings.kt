@@ -565,6 +565,7 @@ class Settings(
     var lyricsAlwaysShowBackgroundLines by preference(LyricsAlwaysShowBackgroundLinesKey, false)
     var subtitleTextSize by preference(16f)
     var lyricsClickToSeek by preference(true)
+    var retimeLyricsToMusicVideo by preference(true)
     var showLyricsOnPlayer by preference(ShowLyricsOnPlayerKey, false)
     var activeLyricsAboveArtwork by preference(ActiveLyricsAboveArtworkKey, false)
     var lyricsActiveByRealTiming by preference(LyricsActiveByRealTimingKey, false)

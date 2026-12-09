@@ -117,6 +117,7 @@ import com.metrolist.shared.generated.resources.cancel
 import com.metrolist.shared.generated.resources.lyrics_curated_by
 import com.metrolist.shared.generated.resources.lyrics_share_limit
 import com.metrolist.shared.generated.resources.lyrics_share_selected_count
+import com.metrolist.shared.generated.resources.lyrics_synced_to_music_video
 import com.metrolist.shared.generated.resources.lyrics_written_by
 import com.metrolist.shared.generated.resources.share
 import com.metrolist.shared.model.AgentInfo
@@ -1660,6 +1661,15 @@ fun LyricsView(
                                                                 Modifier
                                                                     .fillMaxWidth()
                                                                     .padding(top = if (listItem.songwriters.isNotEmpty()) 4.dp else 0.dp),
+                                                            textAlign = providerTextAlign,
+                                                        )
+                                                    }
+                                                    if (lyricsRetimed) {
+                                                        Text(
+                                                            text = stringResource(Res.string.lyrics_synced_to_music_video),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = secondaryTextColor,
+                                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                                             textAlign = providerTextAlign,
                                                         )
                                                     }

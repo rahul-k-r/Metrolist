@@ -1264,6 +1264,12 @@
     <string name="lyrics_auto_scroll">Auto-scroll lyrics</string>
     <!-- Translators: Supporting text beneath the auto scroll option in the lyrics. -->
     <string name="lyrics_auto_scroll_desc">Scroll synced lyrics automatically with playback</string>
+    <!-- Translators: Label for the option that shifts a song's lyrics to match its music video. -->
+    <string name="lyrics_sync_to_music_video" tools:ignore="MissingTranslation">Sync lyrics to music videos</string>
+    <!-- Translators: Supporting text beneath the sync lyrics to music videos option. -->
+    <string name="lyrics_sync_to_music_video_desc" tools:ignore="MissingTranslation">In video mode, shift lyrics to line up with cuts and intros in the music video</string>
+    <!-- Translators: Caption after the last lyric line when the lyrics were shifted to match the music video. -->
+    <string name="lyrics_synced_to_music_video" tools:ignore="MissingTranslation">Synced to the music video · Experimental</string>
     <!-- Translators: Imperative action label for show on player in the lyrics. -->
     <string name="lyrics_show_on_player">Active lyric line</string>
     <!-- Translators: Supporting text beneath the show on player option in the lyrics. -->

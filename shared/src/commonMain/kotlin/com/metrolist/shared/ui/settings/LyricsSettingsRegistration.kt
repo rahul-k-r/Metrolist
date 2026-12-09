@@ -127,6 +127,15 @@ internal fun SettingsUiRegistryBuilder.registerLyricsSettings(host: SharedSettin
                 description = stringResource(Res.string.lyrics_auto_scroll_desc),
                 checked = settings.lyricsAutoScroll,
             ) { settings.lyricsAutoScroll = it }
+            // Not on iOS, whose player does not retime lyrics.
+            if (host.platform != SettingsPlatform.IOS) {
+                switch(
+                    id = "retimeLyricsToMusicVideo",
+                    title = "${stringResource(Res.string.lyrics_sync_to_music_video)} ${stringResource(Res.string.beta_tag)}",
+                    description = stringResource(Res.string.lyrics_sync_to_music_video_desc),
+                    checked = settings.retimeLyricsToMusicVideo,
+                ) { settings.retimeLyricsToMusicVideo = it }
+            }
             switch(
                 id = "showLyricsOnPlayer",
                 title = stringResource(Res.string.lyrics_show_on_player),

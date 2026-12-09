@@ -111,6 +111,9 @@ open class DesktopLyricsState internal constructor(
         return song.isVideoSong || videoActive()
     }
 
+    // fork: the setting covers a song's lyrics laid onto its music video; a video song's own lyrics still retime.
+    private fun retimesToVideo(song: SongItem): Boolean = song.isVideoSong || Settings.shared.retimeLyricsToMusicVideo
+
     fun activeLyricsVideoId(song: SongItem): String =
         if (isMvActive(song)) {
             counterpartVideoId() ?: song.id
@@ -377,7 +380,7 @@ open class DesktopLyricsState internal constructor(
 
                     val timingGeneration = lyricsTimingGeneration
                     if (isCurrentLyricsTiming(song, requestId, timingGeneration, videoMode = true) &&
-                        document != null && !document.meta.ignoreRetiming
+                        document != null && !document.meta.ignoreRetiming && retimesToVideo(song)
                     ) {
                         val (mvId, positionMap) = resolveCounterpart(song)
                         Logger.i(
@@ -654,7 +657,7 @@ open class DesktopLyricsState internal constructor(
             currentLyrics ?: run {
                 return
             }
-        if (!isMvActive(song)) return
+        if (!isMvActive(song) || !retimesToVideo(song)) return
         val timingGeneration = ++lyricsTimingGeneration
         lyricsRetimingJob?.cancel()
         if (mvLyricsRetimed && (mvLyricsRetimedWithMap || counterpartPositionMap() == null)) {

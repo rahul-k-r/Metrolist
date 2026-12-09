@@ -317,10 +317,16 @@ private fun Modifier.subtitleBoxGestures(
             }
         }.pointerInput(Unit) {
             awaitEachGesture {
+                // Only a gesture that took the box reports its end; a plain click passes through to the video.
+                var active = false
                 try {
-                    boxGesture(layer, onActiveChange, offset, onOffsetChange, textSize, onTextSizeChange)
+                    val reportActive = { isActive: Boolean ->
+                        active = isActive
+                        onActiveChange(isActive)
+                    }
+                    boxGesture(layer, reportActive, offset, onOffsetChange, textSize, onTextSizeChange)
                 } finally {
-                    onActiveChange(false)
+                    if (active) onActiveChange(false)
                     onResizeEnd()
                 }
             }

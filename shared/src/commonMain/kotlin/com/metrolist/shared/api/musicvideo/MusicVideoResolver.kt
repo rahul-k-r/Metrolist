@@ -172,7 +172,9 @@ class MusicVideoResolver(
     ): MusicVideoResult {
         YtLogger.d(TAG, "resolveMusicVideo start")
         val cachedResult = cachedMusicVideoResult(song)
-        if (cachedResult is MusicVideoResult.Found) return cachedResult
+        // fork: a cached match without position markers (album or search match, or a failed /next) asks /next
+        // again, so lyrics retiming and audio/video switches get YouTube's markers when it has them.
+        if (cachedResult is MusicVideoResult.Found && cachedResult.positionMap != null) return cachedResult
         lookupAuthoritative(song, generation).getOrNull()?.let { counterpart ->
             val type = counterpart.targetMusicVideoType
             if (counterpart.targetVideoId != song.id && acceptsMusicVideoType(type)) {
@@ -186,6 +188,7 @@ class MusicVideoResolver(
                 return result
             }
         }
+        if (cachedResult is MusicVideoResult.Found) return cachedResult
         val albumId = song.album?.id ?: songLookup(song.id)?.album?.id
         if (albumId != null) {
             lookupAlbumVideo(song, albumId)?.takeIf { it != song.id }?.let { mvId ->
@@ -297,7 +300,7 @@ class MusicVideoResolver(
                 val result = cached ?: resolveMusicTrackUncoalesced(video, generation)
                 val current =
                     cacheMutex.withLock {
-                        val current =
+                        var current =
                             if (generation == cacheGeneration && key.session == trackSession() &&
                                 key.contentFilterVersion == BlockedContent.version.value
                             ) {
@@ -305,6 +308,16 @@ class MusicVideoResolver(
                             } else {
                                 MusicTrackResult.Error
                             }
+                        val storedMap =
+                            (current as? MusicTrackResult.Found)
+                                ?.let { cache[buildCacheKey(it.song)] }
+                                ?.takeIf { it.videoId == video.id }
+                                ?.positionMap
+                        // fork: an incognito /next goes out anonymously and can come back without markers, so
+                        // markers an earlier lookup stored for the same pair are kept rather than dropped.
+                        if (current is MusicTrackResult.Found && current.positionMap == null && storedMap != null) {
+                            current = current.copy(positionMap = storedMap.reversed())
+                        }
                         if (cached == null && current.trackCacheTtlMs() != null) {
                             trackCache[key] = clock.nowMs() to current
                             while (trackCache.size > CACHE_MAX_ENTRIES) {
@@ -314,7 +327,8 @@ class MusicVideoResolver(
                         if (current is MusicTrackResult.Found) {
                             if (current.song.canSwitchToMusicVideo) {
                                 // The audio search need not return this video when searched in reverse.
-                                cache[buildCacheKey(current.song)] = CacheEntry(video.id, clock.nowMs(), current.positionMap?.reversed())
+                                cache[buildCacheKey(current.song)] =
+                                    CacheEntry(video.id, clock.nowMs(), current.positionMap?.reversed() ?: storedMap)
                                 evictExpiredAndOversizedLocked()
                             }
                         }

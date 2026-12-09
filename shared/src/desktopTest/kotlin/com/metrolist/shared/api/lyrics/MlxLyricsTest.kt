@@ -145,6 +145,39 @@ class MlxLyricsTest {
     }
 
     @Test
+    fun positionMapRetimesOutsideSegmentsAndReversesReorderedSections() {
+        // Song to video: a 10 s video intro, then a 5 s insert between the two segments.
+        val songToVideo =
+            CounterpartPositionMap(
+                listOf(
+                    CounterpartSegment(sourceStartMs = 5_000L, targetStartMs = 15_000L, durationMs = 20_000L),
+                    CounterpartSegment(sourceStartMs = 30_000L, targetStartMs = 45_000L, durationMs = 20_000L),
+                ),
+            )
+        val doc =
+            MlxDocument(
+                lines =
+                    listOf(2_000L, 10_000L, 27_500L, 55_000L).map { LyricsEntry(time = it, text = "line") },
+            )
+
+        val retimed = MusicVideoLyricsRetimer.retimeLyricsWithPositionMap(doc, songToVideo)
+
+        // Before the first segment, in a gap and after the last, lines follow the video instead of piling on an edge.
+        assertEquals(listOf(6_000L, 20_000L, 40_000L, 70_000L), retimed.lines.map { it.time })
+
+        // The video opens with the song's final chorus; mapping back must find it, not stop at the first segment.
+        val chorusFirst =
+            CounterpartPositionMap(
+                listOf(
+                    CounterpartSegment(sourceStartMs = 0L, targetStartMs = 10_000L, durationMs = 60_000L),
+                    CounterpartSegment(sourceStartMs = 60_000L, targetStartMs = 0L, durationMs = 10_000L),
+                ),
+            )
+        assertEquals(65_000L, chorusFirst.reversed().mapPosition(5_000L))
+        assertEquals(30_000L, chorusFirst.reversed().mapPosition(40_000L))
+    }
+
+    @Test
     fun extractSongwritersFromYouTubeBrowseResponse() {
         val jsonString =
             """

@@ -14,6 +14,7 @@ import com.metrolist.desktop.state.app.AppState
 import com.metrolist.desktop.state.app.UiState
 import com.metrolist.desktop.utils.NativeMemoryTrimmer
 import com.metrolist.shared.api.musicvideo.CounterpartPositionMap
+import com.metrolist.shared.api.musicvideo.MusicTrackResult
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
 import com.metrolist.shared.api.musicvideo.MusicVideoResult
 import com.metrolist.shared.model.SongItem
@@ -185,7 +186,7 @@ internal class DesktopVideoLifecycle(
     suspend fun resolveCounterpartForLyrics(song: SongItem): Pair<String?, CounterpartPositionMap?> {
         if (status().song?.id != song.id) return null to null
         if (mvVideoId != null || mvPositionMap != null) return (mvVideoId ?: song.id.takeIf { song.isVideoSong }) to mvPositionMap
-        if (song.isVideoSong) return song.id to null
+        if (song.isVideoSong) return resolveVideoSongLyricsMap(song)
         if (mvResolutionFailedForSong == song.id) return null to null
         val generation = status().generation
         val instanceId = player.currentPlaybackInstanceId
@@ -216,6 +217,42 @@ internal class DesktopVideoLifecycle(
         }
         mvResolutionFailedForSong = song.id
         return null to null
+    }
+
+    // fork: lyrics are timed to the audio track, so a music video played directly maps them with the track's
+    // markers (video to song, reversed). Without markers, the caller falls back to transcript alignment.
+    private suspend fun resolveVideoSongLyricsMap(song: SongItem): Pair<String?, CounterpartPositionMap?> {
+        if (mvResolutionFailedForSong == song.id) return song.id to null
+        val generation = status().generation
+        val instanceId = player.currentPlaybackInstanceId
+        val track =
+            try {
+                withContext(Dispatchers.IO) { musicVideoResolver.resolveMusicTrack(song) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Logger.w("LyricsRetimer", "Audio track resolution failed for songId=${song.id}: ${error::class.simpleName}")
+                null
+            }
+        if (!shouldCommitVideoCounterpartResolution(
+                song.id,
+                status().song?.id,
+                generation,
+                status().generation,
+                instanceId,
+                player.currentPlaybackInstanceId,
+            )
+        ) {
+            return null to null
+        }
+        val map = (track as? MusicTrackResult.Found)?.positionMap?.reversed()
+        if (map == null) {
+            mvResolutionFailedForSong = song.id
+            return song.id to null
+        }
+        mvVideoId = song.id
+        mvPositionMap = map
+        return song.id to map
     }
 
     fun attachBackgroundResource(
@@ -341,11 +378,16 @@ internal class DesktopVideoLifecycle(
         }
         val original =
             originalAudioPlayback?.takeIf { it.songId == song.id }
-                ?: originalAudioResource(song.id, originalResource)?.let { OriginalAudioPlayback(song.id, it, mvPositionMap) }
+                ?: originalAudioResource(song.id, originalResource)?.let {
+                    OriginalAudioPlayback(song.id, it, mvPositionMap ?: resource.musicVideoPositionMap)
+                }
                 ?: return false
         val playbackSong = player.currentSong.value?.takeIf { it.id == song.id } ?: return false
         val playbackInstanceId = player.currentPlaybackInstanceId
-        val positionMap = mvPositionMap
+        // fork: the resource carries the markers from its own lookup when the shared map hasn't arrived yet.
+        val positionMap = mvPositionMap ?: resource.musicVideoPositionMap
+        val songDurationMs = (original.resource.durationSeconds ?: song.duration)?.times(1_000L)
+        val videoDurationMs = resource.durationSeconds?.times(1_000L)
         val switched =
             withContext(Dispatchers.IO) {
                 player.playRecovered(
@@ -353,7 +395,9 @@ internal class DesktopVideoLifecycle(
                     resource = resource,
                     positionMs = 0L,
                     resumePlayback = player.wantsPlayback,
-                    handoffPosition = { position -> counterpartPlaybackPosition(position, positionMap, switchToVideo = true) },
+                    handoffPosition = { position ->
+                        counterpartPlaybackPosition(position, positionMap, switchToVideo = true, songDurationMs, videoDurationMs)
+                    },
                     shouldCommit = { status().song?.id == song.id && (UiState.showVideoViewer || UiState.showVideoFullscreen) },
                     recoveryPlaybackInstanceId = playbackInstanceId,
                 )
@@ -369,7 +413,11 @@ internal class DesktopVideoLifecycle(
         val song = player.currentSong.value ?: return positionMs
         val resource = player.currentPlaybackResource.value ?: return positionMs
         return if (shouldSwitchToCounterpartAudio(song.id, resource)) {
-            counterpartPlaybackPosition(positionMs, mvPositionMap ?: originalAudioPlayback?.positionMap, switchToVideo = false)
+            counterpartPlaybackPosition(
+                positionMs,
+                mvPositionMap ?: originalAudioPlayback?.positionMap ?: resource.musicVideoPositionMap,
+                switchToVideo = false,
+            )
         } else {
             positionMs
         }
@@ -379,7 +427,10 @@ internal class DesktopVideoLifecycle(
         val original = originalAudioPlayback ?: return
         val song = player.currentSong.value?.takeIf { it.id == original.songId } ?: return
         val playbackInstanceId = player.currentPlaybackInstanceId
-        val positionMap = mvPositionMap
+        val videoResource = player.currentPlaybackResource.value
+        val positionMap = mvPositionMap ?: original.positionMap ?: videoResource?.musicVideoPositionMap
+        val videoDurationMs = videoResource?.durationSeconds?.times(1_000L)
+        val songDurationMs = (original.resource.durationSeconds ?: song.duration)?.times(1_000L)
         val resumePlayback = player.wantsPlayback
         scope.launch(Dispatchers.IO) {
             val restored =
@@ -388,7 +439,9 @@ internal class DesktopVideoLifecycle(
                     resource = original.resource,
                     positionMs = 0L,
                     resumePlayback = resumePlayback,
-                    handoffPosition = { position -> counterpartPlaybackPosition(position, positionMap, switchToVideo = false) },
+                    handoffPosition = { position ->
+                        counterpartPlaybackPosition(position, positionMap, switchToVideo = false, videoDurationMs, songDurationMs)
+                    },
                     shouldCommit = {
                         status().song?.id == original.songId &&
                             (!isVideoAvailable || (!UiState.showVideoViewer && !UiState.showVideoFullscreen))

@@ -9,6 +9,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlin.math.abs
+import kotlin.math.roundToLong
 
 @Serializable
 data class CounterpartSegment(
@@ -29,21 +31,64 @@ data class CounterpartPositionMap(
         }
     }
 
-    fun mappedPosition(positionMs: Long): Long? {
+    /**
+     * Inside a segment the mapping is exact. Elsewhere it interpolates between the neighbouring segment edges,
+     * from 0 before the first segment and towards the track ends after the last when their durations are known,
+     * so positions and lyric lines outside the markers keep their spacing instead of piling onto a segment edge.
+     * When one source position appears in several segments (a repeated section), the one nearest the
+     * proportional position is used if the durations are known.
+     */
+    fun mappedPosition(
+        positionMs: Long,
+        sourceDurationMs: Long? = null,
+        targetDurationMs: Long? = null,
+    ): Long? {
+        if (segments.isEmpty()) return null
         val position = positionMs.coerceAtLeast(0L)
-        for (segment in segments) {
-            if (position < segment.sourceStartMs) return segment.targetStartMs
-            val offset = position - segment.sourceStartMs
-            if (offset < segment.durationMs) return segment.targetStartMs + offset
+        val covering = segments.filter { position - it.sourceStartMs in 0 until it.durationMs }
+        if (covering.isNotEmpty()) {
+            val nearHint =
+                if (sourceDurationMs != null && targetDurationMs != null && sourceDurationMs > 0L) {
+                    position.toDouble() / sourceDurationMs * targetDurationMs
+                } else {
+                    null
+                }
+            val segment =
+                if (nearHint == null) {
+                    covering.first()
+                } else {
+                    covering.minBy { abs(it.targetStartMs + (position - it.sourceStartMs) - nearHint) }
+                }
+            return segment.targetStartMs + (position - segment.sourceStartMs)
         }
-        return segments.lastOrNull()?.let { it.targetStartMs + it.durationMs }
+        val previous = segments.filter { it.sourceStartMs + it.durationMs <= position }.maxByOrNull { it.sourceStartMs + it.durationMs }
+        val next = segments.filter { it.sourceStartMs > position }.minByOrNull { it.sourceStartMs }
+        val x0 = previous?.let { it.sourceStartMs + it.durationMs } ?: 0L
+        val y0 = previous?.let { it.targetStartMs + it.durationMs } ?: 0L
+        val (x1, y1) =
+            when {
+                next != null -> next.sourceStartMs to next.targetStartMs
+
+                sourceDurationMs != null && targetDurationMs != null && sourceDurationMs > x0 -> sourceDurationMs to targetDurationMs
+
+                // Past the last segment with unknown durations: keep its offset.
+                else -> return (y0 + (position - x0)).coerceAtLeast(0L)
+            }
+        if (x1 <= x0) return y0.coerceAtLeast(0L)
+        return (y0 + (position - x0).toDouble() / (x1 - x0) * (y1 - y0)).roundToLong().coerceAtLeast(0L)
     }
 
-    fun mapPosition(positionMs: Long): Long = mappedPosition(positionMs) ?: positionMs.coerceAtLeast(0L)
+    fun mapPosition(
+        positionMs: Long,
+        sourceDurationMs: Long? = null,
+        targetDurationMs: Long? = null,
+    ): Long = mappedPosition(positionMs, sourceDurationMs, targetDurationMs) ?: positionMs.coerceAtLeast(0L)
 
     fun reversed(): CounterpartPositionMap =
         CounterpartPositionMap(
-            segments.map { CounterpartSegment(it.targetStartMs, it.sourceStartMs, it.durationMs) },
+            segments
+                .map { CounterpartSegment(it.targetStartMs, it.sourceStartMs, it.durationMs) }
+                .sortedBy(CounterpartSegment::sourceStartMs),
         )
 }
 

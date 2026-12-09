@@ -51,6 +51,7 @@ open class DesktopLyricsState internal constructor(
         PlayerState.isVideoActive || UiState.showVideoViewer || UiState.showVideoFullscreen
     },
     private val counterpartVideoId: () -> String? = { PlayerState.mvVideoId },
+    private val counterpartPositionMap: () -> CounterpartPositionMap? = { PlayerState.mvPositionMap },
     private val resolveCounterpart: suspend (SongItem) -> Pair<String?, CounterpartPositionMap?> =
         { PlayerState.resolveVideoCounterpartForLyrics(it) },
     repository: () -> LyricsRepository = { GlobalContext.get().get() },
@@ -79,6 +80,9 @@ open class DesktopLyricsState internal constructor(
     var queryArtist by mutableStateOf<String?>(null)
 
     var mvLyricsRetimed by mutableStateOf(false)
+
+    // fork: lyrics retimed without markers (transcript alignment) are redone once a position map arrives.
+    private var mvLyricsRetimedWithMap = false
 
     private var lyricsFetchJob: Job? = null
     private var lyricsRetimingJob: Job? = null
@@ -415,6 +419,7 @@ open class DesktopLyricsState internal constructor(
                             currentLyricsAgents = retimedDoc.agents
                             currentLyricsSongwriters = retimedDoc.song.songwriters
                             mvLyricsRetimed = true
+                            mvLyricsRetimedWithMap = positionMap != null
                         } else {
                             Logger.i(
                                 "LyricsRetimer",
@@ -652,7 +657,7 @@ open class DesktopLyricsState internal constructor(
         if (!isMvActive(song)) return
         val timingGeneration = ++lyricsTimingGeneration
         lyricsRetimingJob?.cancel()
-        if (mvLyricsRetimed) {
+        if (mvLyricsRetimed && (mvLyricsRetimedWithMap || counterpartPositionMap() == null)) {
             return
         }
         val songId = song.id
@@ -692,6 +697,7 @@ open class DesktopLyricsState internal constructor(
                         currentLyricsAgents = retimedDoc.agents
                         currentLyricsSongwriters = retimedDoc.song.songwriters.takeIf { it.isNotEmpty() } ?: currentLyricsSongwriters
                         mvLyricsRetimed = true
+                        mvLyricsRetimedWithMap = positionMap != null
                     }
                 }
             }

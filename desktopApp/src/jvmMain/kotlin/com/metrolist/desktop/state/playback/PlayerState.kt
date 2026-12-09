@@ -226,12 +226,18 @@ internal fun counterpartPlaybackPosition(
     positionMs: Long,
     positionMap: CounterpartPositionMap?,
     switchToVideo: Boolean,
-): Long =
-    when {
-        positionMap == null -> positionMs
-        switchToVideo -> positionMap.mapPosition(positionMs)
-        else -> positionMap.reversed().mapPosition(positionMs)
-    }
+    sourceDurationMs: Long? = null,
+    targetDurationMs: Long? = null,
+): Long {
+    val mapped =
+        when {
+            positionMap == null -> positionMs
+            switchToVideo -> positionMap.mapPosition(positionMs, sourceDurationMs, targetDurationMs)
+            else -> positionMap.reversed().mapPosition(positionMs, sourceDurationMs, targetDurationMs)
+        }
+    // fork: landing on the very end would finish the track and skip to the next one.
+    return targetDurationMs?.takeIf { it > 1_000L }?.let { mapped.coerceAtMost(it - 1_000L) } ?: mapped
+}
 
 internal fun shouldCommitVideoCounterpartResolution(
     requestedSongId: String,

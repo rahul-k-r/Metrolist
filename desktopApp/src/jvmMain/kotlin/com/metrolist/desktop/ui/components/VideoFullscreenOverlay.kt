@@ -57,10 +57,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -297,12 +299,18 @@ private fun VideoPlayerArea(
     val topControlsInteractionSource = remember { MutableInteractionSource() }
     val isTopControlsHovered by topControlsInteractionSource.collectIsHoveredAsState()
 
+    // Hidden while the caption box is dragged, so it shows where it sits once the controls are out of the way.
+    var isDraggingCaption by remember { mutableStateOf(false) }
+    var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
     val areControlsVisible =
-        isControlsVisible ||
-            !PlayerState.isPlaying ||
-            isDraggingSeekbar ||
-            isBottomControlsHovered ||
-            isTopControlsHovered
+        !isDraggingCaption &&
+            (
+                isControlsVisible ||
+                    !PlayerState.isPlaying ||
+                    isDraggingSeekbar ||
+                    isBottomControlsHovered ||
+                    isTopControlsHovered
+            )
 
     val resetInactivity =
         remember {
@@ -369,10 +377,19 @@ private fun VideoPlayerArea(
                 .pointerHoverIcon(currentPointerIcon)
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
+                        var lastPointer: Offset? = null
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val pointer = event.changes.firstOrNull()?.position
+                            // fork: Compose sends a Move whenever the layout under a still cursor changes (lyrics,
+                            // seekbar, captions), which kept the controls and cursor up forever; only real motion counts.
+                            val moved = pointer != lastPointer
+                            lastPointer = pointer
                             when (event.type) {
-                                PointerEventType.Move,
+                                PointerEventType.Move -> {
+                                    if (moved) resetInactivity()
+                                }
+
                                 PointerEventType.Enter,
                                 PointerEventType.Press,
                                 PointerEventType.Release,
@@ -429,16 +446,26 @@ private fun VideoPlayerArea(
                         isBuffering = castStatus.second,
                         finalLineDurationMs = LyricsUtils.FINAL_DYNAMIC_LINE_DURATION_MS,
                     )
-                val animatedBottomPadding by animateDpAsState(
-                    targetValue = if (areControlsVisible) 220.dp else 120.dp,
+                // While the controls show, the box rises just clear of their clickable part (below the top fade)
+                // and returns to where it was put when they hide.
+                val controlsClearance =
+                    with(LocalDensity.current) { bottomControlsHeightPx.toDp() } - VideoControlsFadeHeight + 8.dp
+                val animatedReservedBottom by animateDpAsState(
+                    targetValue = if (areControlsVisible) controlsClearance.coerceAtLeast(16.dp) else 16.dp,
                     animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
-                    label = "subtitleBottomPadding",
+                    label = "subtitleReservedBottom",
                 )
                 SubtitleOverlay(
                     lyricsPositionState = smoothPosition,
                     offset = subtitleOffset,
                     onOffsetChange = onSubtitleOffsetChange,
-                    bottomPadding = animatedBottomPadding.coerceAtLeast(0.dp),
+                    bottomPadding = 120.dp,
+                    reservedBottom = animatedReservedBottom.coerceAtLeast(0.dp),
+                    onGestureActiveChange = { active ->
+                        isDraggingCaption = active
+                        // Keep the controls down after the drop, so the placement shows until the pointer moves.
+                        if (!active) isControlsVisible = false
+                    },
                 )
             }
 
@@ -547,14 +574,21 @@ private fun VideoPlayerArea(
                 },
                 onDraggingChange = { isDraggingSeekbar = it },
                 onUserInteract = resetInactivity,
-                onEmptySpaceClick = PlayerState::leaveVideoFullscreen,
-                modifier = Modifier.hoverable(bottomControlsInteractionSource),
+                onEmptySpaceClick = {
+                    if (PlayerState.isFullscreen || UiState.isNativeFullscreen) toggleWindowFullscreen()
+                    PlayerState.leaveVideoFullscreen()
+                },
+                hoverInteractionSource = bottomControlsInteractionSource,
+                modifier = Modifier.onSizeChanged { bottomControlsHeightPx = it.height },
                 toggleWindowFullscreen = toggleWindowFullscreen,
                 onShowDetailsDialog = onShowDetailsDialog,
             )
         }
     }
 }
+
+// The bottom controls' gradient above their clickable area.
+private val VideoControlsFadeHeight = 48.dp
 
 // Disabled controls don't consume taps, so without this they would count as empty space and close the video.
 private fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) { detectTapGestures {} }
@@ -569,6 +603,7 @@ private fun FullscreenVideoControls(
     onDraggingChange: (Boolean) -> Unit,
     onUserInteract: () -> Unit,
     onEmptySpaceClick: () -> Unit,
+    hoverInteractionSource: MutableInteractionSource,
     toggleWindowFullscreen: () -> Unit,
     onShowDetailsDialog: () -> Unit,
     modifier: Modifier = Modifier,
@@ -578,6 +613,7 @@ private fun FullscreenVideoControls(
     val duration by PlayerState.player.duration.collectAsState(0L)
     val isLive = playerIsLiveStream()
     val isListenTogetherGuest = ListenTogetherState.isListenTogetherGuest()
+    val currentOnEmptySpaceClick by rememberUpdatedState(onEmptySpaceClick)
     var sliderWidthPx by remember { mutableIntStateOf(0) }
     val smoothPosition = rememberPlayerProgressPosition(duration, sliderWidthPx, isLive)
     var pendingSeek by rememberPendingSeekPosition(
@@ -604,9 +640,12 @@ private fun FullscreenVideoControls(
                             Color.Black.copy(alpha = 0.9f),
                         ),
                     ),
-                ).padding(top = 48.dp)
+                ).padding(top = VideoControlsFadeHeight)
+                // fork: hover only below the fade; a pointer handler over the transparent fade made it hit-testable
+                // and stole presses from the caption box sitting there.
+                .hoverable(hoverInteractionSource)
                 // Below the fade, a tap no control consumed (between or around them) leaves the video view.
-                .pointerInput(onEmptySpaceClick) { detectTapGestures { onEmptySpaceClick() } },
+                .pointerInput(Unit) { detectTapGestures { currentOnEmptySpaceClick() } },
     ) {
         val controlsWidth = maxWidth
         // Component fit: the vintage and classic wide controls need 960 dp of bar.
@@ -919,11 +958,13 @@ private fun FullscreenVideoControls(
                             onUserInteract()
                             PlayerState.setVolumeLevel(it)
                         },
+                        // fork: the floating miniplayer has no video, so hand the video to the in-app mini viewer.
                         onMiniplayerClick = {
-                            onUserInteract()
-                            PlayerState.showMiniplayer = !PlayerState.showMiniplayer
+                            if (PlayerState.isFullscreen || UiState.isNativeFullscreen) toggleWindowFullscreen()
+                            UiState.showVideoViewer = true
+                            PlayerState.leaveVideoFullscreen()
                         },
-                        showMiniplayer = PlayerState.showMiniplayer,
+                        showMiniplayer = false,
                         onFullscreenClick = {
                             onUserInteract()
                             val leavingFullscreen = PlayerState.isFullscreen || UiState.isNativeFullscreen

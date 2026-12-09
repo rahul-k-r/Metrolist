@@ -610,6 +610,9 @@ tasks.withType<JavaExec>().configureEach {
 
     jvmArgs("--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow")
     jvmArgs(desktopMemoryJvmArgs)
+    if (System.getProperty("os.name").contains("Windows")) {
+        jvmArgs("--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED")
+    }
     if (System.getProperty("os.name").contains("Linux")) {
         jvmArgs("--add-opens=java.desktop/sun.awt=ALL-UNNAMED")
         jvmArgs("--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED")
@@ -857,6 +860,11 @@ compose.desktop {
             when (platform) {
                 "linux" -> {
                     jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
+                }
+
+                // fork: the window procedure refreshes a stale graphics configuration through the window peer.
+                "win" -> {
+                    jvmArgs += "--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED"
                 }
 
                 "mac" -> {

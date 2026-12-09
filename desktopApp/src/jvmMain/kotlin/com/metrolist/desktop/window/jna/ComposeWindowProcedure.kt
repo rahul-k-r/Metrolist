@@ -62,9 +62,11 @@ import com.sun.jna.platform.win32.WinUser.WS_CAPTION
 import com.sun.jna.platform.win32.WinUser.WS_SYSMENU
 import com.sun.jna.ptr.IntByReference
 import org.jetbrains.skiko.currentSystemTheme
+import java.awt.Component
 import java.awt.EventQueue
 import java.awt.Frame
 import java.awt.Window
+import kotlin.math.abs
 
 internal class ComposeWindowProcedure(
     private val window: Window,
@@ -90,6 +92,13 @@ internal class ComposeWindowProcedure(
     private companion object {
         const val WM_NCDESTROY = 0x0082
         const val WM_COMMAND = 0x0111
+        const val WM_DPICHANGED = 0x02E0
+        const val WM_EXITSIZEMOVE = 0x0232
+
+        // Needs --add-opens=java.desktop/sun.awt.windows (Windows jvmArgs) to call the peer's displayChanged().
+        val componentPeer by lazy {
+            runCatching { Component::class.java.getDeclaredField("peer").apply { isAccessible = true } }.getOrNull()
+        }
         const val THBN_CLICKED = 0x1800L
     }
 
@@ -180,6 +189,33 @@ internal class ComposeWindowProcedure(
 
     var isFullscreen: Boolean = false
 
+    /**
+     * fork: on WM_DPICHANGED native AWT records the new monitor, but the Java side re-resolves it later on the event
+     * thread, and mid-drag that can still find the old one. The window then keeps the old graphics configuration (and
+     * Compose the old density) until it crosses monitors again, since native AWT sees no change. Re-run AWT's own
+     * update whenever its scale disagrees with the window's DPI; at the end of a drag the window has settled.
+     * This runs before the message reaches AWT, so the check is posted twice to land after AWT's own queued update.
+     */
+    private fun reconcileScale(hWnd: HWND) {
+        EventQueue.invokeLater { EventQueue.invokeLater { checkScale(hWnd) } }
+    }
+
+    private fun checkScale(hWnd: HWND) {
+        if (isDestroyed) return
+        val dpi =
+            User32Extend.instance
+                ?.GetDpiForWindow(hWnd)
+                ?.toInt()
+                ?.takeIf { it > 0 } ?: return
+        val scale = window.graphicsConfiguration?.defaultTransform?.scaleX ?: return
+        if (abs(scale - dpi / 96.0) < 0.01) return
+        AppLogger.warning("WindowsWindow", "Graphics configuration scale $scale is stale for $dpi dpi; refreshing")
+        runCatching {
+            val peer = checkNotNull(componentPeer?.get(window)) { "window peer is not accessible" }
+            peer.javaClass.getMethod("displayChanged").invoke(peer)
+        }.onFailure { AppLogger.warning("WindowsWindow", "Could not refresh the graphics configuration", it) }
+    }
+
     override fun callback(
         hWnd: HWND,
         uMsg: Int,
@@ -187,6 +223,7 @@ internal class ComposeWindowProcedure(
         lParam: LPARAM,
     ): LRESULT {
         if (uMsg == WM_NCDESTROY) isDestroyed = true
+        if (uMsg == WM_DPICHANGED || uMsg == WM_EXITSIZEMOVE) reconcileScale(hWnd)
         if (taskbarButtonCreatedMessage != 0 && uMsg == taskbarButtonCreatedMessage) {
             EventQueue.invokeLater { if (!isDestroyed) taskbarGeneration++ }
         }

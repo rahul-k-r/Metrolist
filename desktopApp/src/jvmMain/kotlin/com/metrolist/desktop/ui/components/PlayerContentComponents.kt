@@ -112,27 +112,13 @@ fun PlayerContentColumn(
     toggleWindowFullscreen: () -> Unit,
     onEmptyControlsClick: (() -> Unit)? = null,
 ) {
-    var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var actionRow by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val tapArea = remember { EmptyControlsTapArea() }
     // verticalScroll measures unbounded, so stretch to the viewport to keep Arrangement.Center working.
     Column(
         modifier =
             modifier
-                .onGloballyPositioned { viewport = it }
-                .then(
-                    if (onEmptyControlsClick == null) {
-                        Modifier
-                    } else {
-                        // A tap no control consumed, from the top of the action buttons down, closes the player.
-                        Modifier.pointerInput(onEmptyControlsClick) {
-                            detectTapGestures { tap ->
-                                val area = viewport ?: return@detectTapGestures
-                                val row = actionRow?.takeIf { it.isAttached } ?: return@detectTapGestures
-                                if (tap.y >= area.localPositionOf(row, Offset.Zero).y) onEmptyControlsClick()
-                            }
-                        }
-                    },
-                ).verticalScrollWithDrag(rememberScrollState())
+                .closeOnEmptyControlsTap(tapArea, onEmptyControlsClick)
+                .verticalScrollWithDrag(rememberScrollState())
                 .heightIn(min = availableHeight)
                 .padding(top = 78.dp * scale, bottom = 62.dp * scale),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -144,8 +130,39 @@ fun PlayerContentColumn(
             availableHeight = (availableHeight - 140.dp * scale).coerceAtLeast(0.dp),
             scale = scale,
             toggleWindowFullscreen = toggleWindowFullscreen,
-            onActionRowPositioned = { actionRow = it },
+            onActionRowPositioned = { tapArea.actionRow = it },
         )
+    }
+}
+
+/** Where the fullscreen player's click-to-close area starts and, when content with its own taps follows, ends. */
+internal class EmptyControlsTapArea {
+    var viewport: LayoutCoordinates? = null
+    var actionRow: LayoutCoordinates? = null
+    var end: LayoutCoordinates? = null
+    var onClose: () -> Unit = {}
+}
+
+/**
+ * Closes the player on a tap no control consumed, from the top of the action buttons down to [EmptyControlsTapArea.end]
+ * or the bottom. Apply it before any scroll modifier so positions are measured in the visible area.
+ */
+internal fun Modifier.closeOnEmptyControlsTap(
+    area: EmptyControlsTapArea,
+    onClose: (() -> Unit)?,
+): Modifier {
+    if (onClose == null) return this
+    // Held on the area so a new lambda each recomposition doesn't restart the gesture detector.
+    area.onClose = onClose
+    return onGloballyPositioned { area.viewport = it }.pointerInput(area) {
+        detectTapGestures { tap ->
+            val viewport = area.viewport ?: return@detectTapGestures
+            val row = area.actionRow?.takeIf { it.isAttached } ?: return@detectTapGestures
+            if (tap.y < viewport.localPositionOf(row, Offset.Zero).y) return@detectTapGestures
+            val end = area.end?.takeIf { it.isAttached }
+            if (end != null && tap.y >= viewport.localPositionOf(end, Offset.Zero).y) return@detectTapGestures
+            area.onClose()
+        }
     }
 }
 

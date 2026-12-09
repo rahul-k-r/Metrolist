@@ -3,6 +3,7 @@
 package com.metrolist.shared.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -54,6 +55,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -371,6 +373,9 @@ fun DesktopPlayerConnectedButtonGroup(
                                     modifier =
                                         Modifier
                                             .navigationPopupSource()
+                                            // fork: a disabled button doesn't consume taps; keep them from reaching
+                                            // what is behind it, such as the fullscreen player's click-to-close area.
+                                            .then(if (action.enabled) Modifier else Modifier.pointerInput(Unit) { detectTapGestures {} })
                                             .height(height)
                                             .then(
                                                 if (action.text !=

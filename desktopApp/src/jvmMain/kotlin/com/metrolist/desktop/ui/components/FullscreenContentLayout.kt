@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.desktop.state.app.AppState
@@ -95,6 +96,11 @@ fun FullscreenContentLayout(
         animationSpec = tween(450, easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)),
         label = "lyricsFraction",
     )
+    // Clicking empty control space leaves window fullscreen as well as the expanded player.
+    val closeFromEmptyControls = {
+        if (PlayerState.isFullscreen || UiState.isNativeFullscreen) toggleWindowFullscreen()
+        closeExpandedPlayer()
+    }
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
@@ -118,7 +124,7 @@ fun FullscreenContentLayout(
                         scale = scale,
                         modifier = Modifier.weight(1f).fillMaxHeight().padding(end = 40.dp * scale * lyricsFraction),
                         toggleWindowFullscreen = toggleWindowFullscreen,
-                        onEmptyControlsClick = closeExpandedPlayer,
+                        onEmptyControlsClick = closeFromEmptyControls,
                     )
 
                     if (lyricsFraction > 0.001f) {
@@ -147,10 +153,12 @@ fun FullscreenContentLayout(
                     }
                 }
             } else {
+                val tapArea = remember { EmptyControlsTapArea() }
                 Column(
                     modifier =
                         Modifier
                             .fillMaxSize()
+                            .closeOnEmptyControlsTap(tapArea, closeFromEmptyControls)
                             .verticalScrollWithDrag(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -181,6 +189,7 @@ fun FullscreenContentLayout(
                         availableHeight = (availableHeight - 144.dp).coerceAtLeast(0.dp),
                         scale = scale,
                         toggleWindowFullscreen = toggleWindowFullscreen,
+                        onActionRowPositioned = { tapArea.actionRow = it },
                     )
 
                     Spacer(Modifier.height(24.dp))
@@ -199,6 +208,8 @@ fun FullscreenContentLayout(
                         Box(
                             modifier =
                                 Modifier
+                                    // The lyrics keep their own taps; the close area stops above them.
+                                    .onGloballyPositioned { tapArea.end = it }
                                     .fillMaxWidth()
                                     .padding(horizontal = 24.dp)
                                     .heightIn(min = 200.dp, max = 400.dp),

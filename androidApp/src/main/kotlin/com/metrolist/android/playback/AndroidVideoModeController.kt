@@ -422,7 +422,11 @@ internal class AndroidVideoModeController(
                             DcPlaybackCommand(
                                 DcPlaybackAction.REPLACE_CURRENT,
                                 songs = listOf(playbackSong),
-                                positionMs = positionMap?.mapPosition(player.getRealtimePositionMs()) ?: player.getRealtimePositionMs(),
+                                positionMs =
+                                    clampToDuration(
+                                        playbackSong,
+                                        positionMap?.mapPosition(player.getRealtimePositionMs()) ?: player.getRealtimePositionMs(),
+                                    ),
                                 expectedTrackRevision = syncTrackRevision,
                             ),
                             expectedQueueRevision = syncQueueRevision,
@@ -474,7 +478,10 @@ internal class AndroidVideoModeController(
                     fun targetPositionFor(sourcePositionMs: Long): Long {
                         val mappedPositionMs = transitionPositionMap?.mapPosition(sourcePositionMs) ?: sourcePositionMs
                         return if (wantVideo) {
-                            mappedPositionMs.coerceAtLeast(0L)
+                            // fork: past the last marker the map keeps its offset, which can overshoot the video's end
+                            // and skip the track; stop a second short of it.
+                            val videoDurationMs = (resource.durationSeconds ?: playbackSong.duration)?.times(1000L)?.takeIf { it > 1_000L }
+                            mappedPositionMs.coerceIn(0L, videoDurationMs?.minus(1_000L) ?: Long.MAX_VALUE)
                         } else {
                             clampToDuration(playbackSong, mappedPositionMs)
                         }

@@ -97,7 +97,7 @@ class MusicVideoResolver(
     )
 
     private val cache = mutableMapOf<String, CacheEntry>()
-    private val authoritativeCache = mutableMapOf<String, Pair<Long, MusicVideoCounterpart>>()
+    private val authoritativeCache = mutableMapOf<String, Pair<Long, MusicVideoCounterpart?>>()
 
     private data class TrackLookupKey(
         val videoId: String,
@@ -493,8 +493,8 @@ class MusicVideoResolver(
         cacheMutex
             .withLock {
                 evictExpiredAndOversizedLocked()
-                authoritativeCache[item.id]?.second
-            }?.let { return Result.success(it) }
+                authoritativeCache[item.id]
+            }?.let { return Result.success(it.second) }
         val counterpart =
             try {
                 counterpartLookup(item)
@@ -504,12 +504,11 @@ class MusicVideoResolver(
                 YtLogger.w(TAG, "authoritative counterpart lookup unavailable type=${e::class.simpleName ?: "unknown"}")
                 return Result.failure(e)
             }
-        if (counterpart != null) {
-            cacheMutex.withLock {
-                if (generation == cacheGeneration) {
-                    authoritativeCache[item.id] = clock.nowMs() to counterpart
-                    evictExpiredAndOversizedLocked()
-                }
+        // A miss is kept too: a cached match without markers asks again on every resolve, and would refetch each time.
+        cacheMutex.withLock {
+            if (generation == cacheGeneration) {
+                authoritativeCache[item.id] = clock.nowMs() to counterpart
+                evictExpiredAndOversizedLocked()
             }
         }
         return Result.success(counterpart)
@@ -550,7 +549,9 @@ class MusicVideoResolver(
 
     private fun evictExpiredAndOversizedLocked() {
         val nowMs = clock.nowMs()
-        authoritativeCache.entries.removeAll { nowMs - it.value.first > CACHE_FOUND_TTL_MS }
+        authoritativeCache.entries.removeAll {
+            nowMs - it.value.first > if (it.value.second != null) CACHE_FOUND_TTL_MS else AUTHORITATIVE_MISS_TTL_MS
+        }
         while (authoritativeCache.size > CACHE_MAX_ENTRIES) {
             authoritativeCache.minByOrNull { it.value.first }?.key?.let(authoritativeCache::remove)
         }
@@ -670,6 +671,9 @@ class MusicVideoResolver(
         private const val TAG = "MusicVideoResolver"
         private const val CACHE_FOUND_TTL_MS = 30L * 24 * 60 * 60 * 1000
         private const val CACHE_NEGATIVE_TTL_MS = 7L * 24 * 60 * 60 * 1000
+
+        // Short, so a miss from an anonymous incognito lookup doesn't hold back markers for the rest of the session.
+        private const val AUTHORITATIVE_MISS_TTL_MS = 15L * 60 * 1000
         private const val CACHE_MAX_ENTRIES = 200
         private const val TRACK_CACHE_TTL_MS = 5L * 60 * 1000
         private const val TRACK_NOT_FOUND_TTL_MS = 7L * 24 * 60 * 60 * 1000

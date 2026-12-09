@@ -134,6 +134,23 @@ object UiState {
         playerPanels.restore(Settings.shared.expandedPlayerShowQueue, Settings.shared.expandedPlayerShowLyrics)
     }
 
+    // fork: the home screen keeps its own queue/lyrics panels; the expanded player's don't carry back.
+    private var homePanels: Pair<Boolean, Boolean>? = null
+
+    /** Call before the player opens over the home screen. */
+    fun saveHomePanels() {
+        if (playerPresentation.isExpanded || playerPresentation.isPaneExpanded) return
+        homePanels = playerPanels.showQueue to playerPanels.showLyrics
+    }
+
+    /** Call after the player closes; puts back what the home screen showed before it opened. */
+    fun restoreHomePanels() {
+        if (playerPresentation.isExpanded || playerPresentation.isPaneExpanded) return
+        val (queue, lyrics) = homePanels ?: return
+        homePanels = null
+        playerPanels.restore(queue, lyrics)
+    }
+
     fun toggleDeviceConnectPanel() {
         showDeviceConnectPanel = !showDeviceConnectPanel
         if (showDeviceConnectPanel) {

@@ -951,6 +951,9 @@ object PlayerState {
             Settings.shared.musicVideoPlaybackEnabled && !deviceConnect.isFollowing && currentTrack != null &&
                 shouldPresentDesktopVideo(videoWindowVisible, UiState.showVideoViewer, UiState.showVideoFullscreen, isExpanded)
 
+    // fork: the video can't crossfade, so it would go blank for the fade; switch gaplessly instead.
+    private val videoBlocksCrossfade: Boolean get() = isVideoActive || isVideoPresented
+
     internal fun setVideoWindowVisible(visible: Boolean) {
         videoWindowVisible = visible
     }
@@ -1261,6 +1264,7 @@ object PlayerState {
 
     fun enterExpanded() {
         val wasExpanded = isExpanded
+        UiState.saveHomePanels()
         UiState.playerPresentation.enterExpanded()
         UiState.isPlayerExpanded = true
         if (!wasExpanded) UiState.restoreExpandedPanels()
@@ -1269,11 +1273,13 @@ object PlayerState {
     fun exitExpanded() {
         UiState.isPlayerExpanded = false
         UiState.playerPresentation.exitExpanded()
+        UiState.restoreHomePanels()
     }
 
     /** Opens the player inside the main pane with the sidebar kept and the queue docked on the right. */
     fun enterPaneExpanded() {
         UiState.isPlayerExpanded = false
+        UiState.saveHomePanels()
         UiState.playerPresentation.enterPaneExpanded()
         UiState.playerPanels.canShowBoth = true
         UiState.playerPanels.restore(queue = true, lyrics = Settings.shared.expandedPlayerShowLyrics)
@@ -1281,9 +1287,11 @@ object PlayerState {
 
     fun exitPaneExpanded() {
         UiState.playerPresentation.exitPaneExpanded()
+        UiState.restoreHomePanels()
     }
 
     fun toggleFullscreenVideo() {
+        UiState.saveHomePanels()
         UiState.playerPresentation.toggleFullscreenVideo()
         UiState.isPlayerExpanded = isExpanded
         if (UiState.showVideoFullscreen) {
@@ -1302,6 +1310,7 @@ object PlayerState {
     fun closeFullscreenPlayer() {
         UiState.playerPresentation.closePlayer()
         UiState.isPlayerExpanded = isExpanded
+        UiState.restoreHomePanels()
     }
 
     private val recommendationHistory = RadioRecommendationHistory()
@@ -2299,7 +2308,7 @@ object PlayerState {
                 player.playbackSpeed,
                 snapshotFlow {
                     Triple(
-                        crossfadeEnabled to crossfadeDuration,
+                        Triple(crossfadeEnabled, crossfadeDuration, videoBlocksCrossfade),
                         Settings.shared.crossfadeGapless to repeatMode,
                         Triple(sleepTimerStopAfterCurrentSong, sleepTimerFadeOut, deviceConnect.isFollowing),
                     )
@@ -2326,7 +2335,7 @@ object PlayerState {
                     val gapless =
                         Settings.shared.crossfadeGapless && songsShareAlbum(currentTrack, next)
                     val threshold =
-                        if (crossfadeEnabled) {
+                        if (crossfadeEnabled && !videoBlocksCrossfade) {
                             playbackCrossfadeDurationMs(
                                 enabled = true,
                                 preserveSameAlbumGapless = Settings.shared.crossfadeGapless,

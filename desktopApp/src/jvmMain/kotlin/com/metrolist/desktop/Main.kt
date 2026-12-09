@@ -1041,6 +1041,11 @@ private fun runDesktopApp(args: Array<String>) {
     DesktopBackupRestoreManager
         .applyPendingRestore(Settings.shared)
     val settings = Settings.shared
+    // fork: run-dev.cmd sets this so dev instances never write history or playback reports to the account.
+    if (System.getenv("METROLIST_DEV_INCOGNITO") == "1") {
+        settings.incognitoModeEnabled = true
+        settings.incognitoActive = true
+    }
     desktopRenderApiOverride(
         choice = settings.desktopRenderBackend,
         osName = OsUtil.name,

@@ -11,4 +11,6 @@ set "XDG_CACHE_HOME=%ROOT%\cache"
 set "LOCALAPPDATA=%ROOT%\localappdata"
 rem JavaCPP unpacks FFmpeg DLLs into one per-user cache; a running release has them locked, so give dev its own.
 set "JAVA_TOOL_OPTIONS=-Dorg.bytedeco.javacpp.cachedir=\"%ROOT%\javacpp-cache\""
+rem Dev instances always start in incognito so testing never writes history or playback reports to the account.
+set "METROLIST_DEV_INCOGNITO=1"
 start "" "%~dp0build\compose\binaries\main\app\Metrolist\Metrolist.exe"

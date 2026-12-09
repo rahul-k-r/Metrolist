@@ -544,6 +544,9 @@ private fun <T> DesktopWideNavigationRail(
                             val sectionKeys = editSection?.keys.orEmpty()
                             var sectionOrder by remember(sectionKeys) { mutableStateOf(sectionKeys) }
                             var pendingSectionReorder by remember { mutableStateOf(false) }
+                            // Which group is being dragged: true for the section, false for the nav items. The other group is
+                            // disabled meanwhile so it is never a drop target, which the library would half-animate.
+                            var draggingSection by remember { mutableStateOf<Boolean?>(null) }
                             val lazyListState = rememberLazyListState()
                             // The section shares the list and drag state so dragging scrolls the whole sidebar; each list only
                             // reorders within itself.
@@ -572,6 +575,7 @@ private fun <T> DesktopWideNavigationRail(
                                     haptics.perform(HapticEvent.DRAG_SNAP)
                                 }
                             LaunchedEffect(reorderableState.isAnyItemDragging) {
+                                if (!reorderableState.isAnyItemDragging) draggingSection = null
                                 if (!reorderableState.isAnyItemDragging && pendingReorder) {
                                     pendingReorder = false
                                     if (itemOrder != itemKeys) onReorderFinished(itemOrder)
@@ -586,7 +590,11 @@ private fun <T> DesktopWideNavigationRail(
                                 modifier = Modifier.fillMaxWidth().fillMaxHeight(),
                             ) {
                                 itemsIndexed(editingItems, key = { _, item -> item.key.toString() }) { _, item ->
-                                    ReorderableItem(reorderableState, key = item.key.toString()) { isDragging ->
+                                    ReorderableItem(
+                                        reorderableState,
+                                        key = item.key.toString(),
+                                        enabled = draggingSection != true,
+                                    ) { isDragging ->
                                         EditingSidebarNavItem(
                                             item = item,
                                             onToggleVisibility = { onToggleVisibility(item.key) },
@@ -594,7 +602,10 @@ private fun <T> DesktopWideNavigationRail(
                                             isDragging = isDragging,
                                             modifier =
                                                 Modifier.draggableHandle(
-                                                    onDragStarted = { haptics.perform(HapticEvent.DRAG_START) },
+                                                    onDragStarted = {
+                                                        draggingSection = false
+                                                        haptics.perform(HapticEvent.DRAG_START)
+                                                    },
                                                 ),
                                         )
                                     }
@@ -602,11 +613,20 @@ private fun <T> DesktopWideNavigationRail(
                                 if (editSection != null && sectionOrder.isNotEmpty()) {
                                     item(key = EDIT_SECTION_HEADER_KEY) { editSection.header() }
                                     items(sectionOrder, key = { EDIT_SECTION_KEY + it }) { key ->
-                                        ReorderableItem(reorderableState, key = EDIT_SECTION_KEY + key) { isDragging ->
+                                        ReorderableItem(
+                                            reorderableState,
+                                            key = EDIT_SECTION_KEY + key,
+                                            enabled = draggingSection != false,
+                                        ) { isDragging ->
                                             editSection.row(
                                                 key,
                                                 isDragging,
-                                                Modifier.draggableHandle(onDragStarted = { haptics.perform(HapticEvent.DRAG_START) }),
+                                                Modifier.draggableHandle(
+                                                    onDragStarted = {
+                                                        draggingSection = true
+                                                        haptics.perform(HapticEvent.DRAG_START)
+                                                    },
+                                                ),
                                             )
                                         }
                                     }

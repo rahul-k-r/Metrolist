@@ -874,6 +874,7 @@ object PlayerState {
             onUnconsumedEof = { skipNext(fromEOF = true) },
             episodeResumePosition = { song, duration -> podcastResumePosition(song, duration) ?: 0L },
             allowed = { !sleepTimerStopAfterCurrentSong && repeatMode != RepeatMode.ONE && deviceConnect.allowsLocalTransitions },
+            crossfadeAllowed = { !videoBlocksCrossfade },
         )
     }
 
@@ -1106,7 +1107,14 @@ object PlayerState {
                         return@launch
                     }
                     val positionMs = player.currentPlaybackPositionMs()
-                    val mappedPosition = resolved.positionMap?.mapPosition(positionMs) ?: positionMs
+                    val mappedPosition =
+                        counterpartPlaybackPosition(
+                            positionMs,
+                            resolved.positionMap,
+                            switchToVideo = true,
+                            song.duration?.times(1_000L),
+                            target.duration?.times(1_000L),
+                        )
                     if (target.id != song.id &&
                         deviceConnect.intercept(
                             DcPlaybackCommand(
@@ -1153,7 +1161,14 @@ object PlayerState {
                         if (deviceConnect.isActive || isListenTogetherGuest()) return@launch
                         val playing = player.wantsPlayback
                         val currentPosition = player.currentPlaybackPositionMs()
-                        val targetPosition = resolved.positionMap?.mapPosition(currentPosition) ?: currentPosition
+                        val targetPosition =
+                            counterpartPlaybackPosition(
+                                currentPosition,
+                                resolved.positionMap,
+                                switchToVideo = true,
+                                song.duration?.times(1_000L),
+                                (resource.durationSeconds ?: target.duration)?.times(1_000L),
+                            )
                         val prepared =
                             withContext(Dispatchers.IO) {
                                 player.playRecovered(

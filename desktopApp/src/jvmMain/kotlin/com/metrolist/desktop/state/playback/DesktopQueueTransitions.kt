@@ -28,6 +28,7 @@ internal class DesktopQueueTransitions(
     private val onUnconsumedEof: () -> Unit,
     private val episodeResumePosition: suspend (SongItem, Long) -> Long,
     private val allowed: () -> Boolean = { true },
+    private val crossfadeAllowed: () -> Boolean = { true },
 ) {
     private var crossfadeJob: Job? = null
     var isCrossfading = false
@@ -224,7 +225,8 @@ internal class DesktopQueueTransitions(
         combine(player.currentPosition, player.duration, player.playbackSpeed, player.isPlaying) { position, duration, speed, playing ->
             playing && desktopRemainingOutputMs(position, duration, speed) <= fadeDurationMs
         }.first { it }
-        if (!allowed() || !hasCurrentTarget() || preloadToken != token || !player.isPreloadedNextActive(token)) {
+        // Checked again here: the preload, and this wait, can start well before the fade, e.g. before video opened.
+        if (!crossfadeAllowed() || !allowed() || !hasCurrentTarget() || preloadToken != token || !player.isPreloadedNextActive(token)) {
             player.setCrossfadeSampling(null)
             return
         }

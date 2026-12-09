@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import com.metrolist.shared.api.lyrics.LyricsUtils
+import com.metrolist.shared.api.lyrics.canEstimateWordSweep
 import com.metrolist.shared.model.LyricsEntry
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.components.LocalVisualWorkActive
@@ -264,8 +265,11 @@ fun rememberCaptionLyricsPositionState(
     val clockEnabled = enabled && remember(lyrics) { LyricsUtils.hasPlaybackTiming(lyrics) }
     val hasAnimatedWords =
         LyricsAnimationStyle.fromString(Settings.shared.lyricsAnimationStyle) != LyricsAnimationStyle.NONE &&
-            remember(lyrics, Settings.shared.isLyricsRomanizationActive) {
-                lyrics.any { it.hasAnimatedWordTiming(Settings.shared.isLyricsRomanizationActive) }
+            remember(lyrics, Settings.shared.isLyricsRomanizationActive, Settings.shared.lyricsEstimatedWordSweep) {
+                lyrics.any { it.hasAnimatedWordTiming(Settings.shared.isLyricsRomanizationActive) } ||
+                    // fork: an estimated sweep needs the smooth clock too; the line-deadline clock jumps from line
+                    // start to line end, which played the finish animation and froze the sweep.
+                    (Settings.shared.lyricsEstimatedWordSweep && lyrics.canEstimateWordSweep())
             }
     if (hasAnimatedWords) {
         val position =

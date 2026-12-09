@@ -1284,6 +1284,7 @@ private fun runDesktopApp(args: Array<String>) {
         }
 
         backendReady = true
+        startup.backendReady.complete(Unit)
         startup.appFrame.await()
         applicationScope.launch(Dispatchers.IO) {
             try {
@@ -1553,6 +1554,71 @@ private fun runDesktopApp(args: Array<String>) {
                     AppLogger.info("Main", "Native Wayland backend active (Tao EGL)")
                 }
             }
+            // fork: wired before the loading gate. A window started hidden draws no frames, so its content does not
+            // recompose past the gate when the backend becomes ready; the tray could then neither show it nor quit.
+            LaunchedEffect(awtFrame, taoWindow) {
+                ComposeTrayManager.initialize(windowState, awtFrame, taoWindow) {
+                    shutdownApp { exitProcess(0) }
+                }
+                DesktopSingleInstance.setRestoreHandler { payload ->
+                    ComposeTrayManager.showWindow()
+                    if (DesktopUrlHandler.canHandle(payload)) {
+                        DesktopUrlHandler.handleUrl(payload)
+                    }
+                }
+                startup.appFrame.await()
+                // Hiding with no working system tray would leave the app unreachable.
+                if (startHidden) ComposeTrayManager.hideWindow()
+            }
+            // Media controls, taskbar progress and link handling need the backend, not a drawn window: a window started
+            // hidden would hold them back until first shown.
+            LaunchedEffect(awtFrame, taoWindow) {
+                startup.appFrame.await()
+                startup.backendReady.await()
+                windowsIdentity?.join()
+                SystemMediaManager.onQuit = {
+                    AppLogger.info("Main", "Media controls requested quit, shutting down")
+                    shutdownApp { exitProcess(0) }
+                }
+                SystemMediaManager.initialize()
+                SystemMediaManager.onRaise = ComposeTrayManager::showWindow
+                TaskbarProgressManager.initialize(awtFrame)
+            }
+            LaunchedEffect(awtFrame, taoWindow) {
+                startup.appFrame.await()
+                startup.backendReady.await()
+                if (!OsUtil.isMac) withContext(Dispatchers.IO) { DesktopUrlHandler.install() }
+                DesktopUrlHandler.onUiReady()
+            }
+            LaunchedEffect(Unit) {
+                // Marked albums/playlists cover the songs inside them; reload those once per start (also covers marks synced in).
+                startup.appFrame.await()
+                startup.backendReady.await()
+                withContext(Dispatchers.IO) {
+                    com.metrolist.shared.settings.CollectionMarkMembers.refreshMarked { mark ->
+                        val item: com.metrolist.shared.model.YTItem? =
+                            when (mark.kind) {
+                                com.metrolist.shared.settings.MarkKind.ALBUM -> {
+                                    com.metrolist.shared.model
+                                        .AlbumItem(mark.id, mark.title, mark.thumbnail, emptyList())
+                                }
+
+                                com.metrolist.shared.settings.MarkKind.PLAYLIST -> {
+                                    com.metrolist.shared.model
+                                        .PlaylistItem(mark.id, mark.title, mark.thumbnail)
+                                }
+
+                                else -> {
+                                    null
+                                }
+                            }
+                        item?.let {
+                            com.metrolist.desktop.ui.components
+                                .loadMediaSongs(it, emptyList())
+                        }
+                    }
+                }
+            }
             if (!backendReady) {
                 DesktopDensityProvider {
                     MetrolistTheme(seedColor = UiState.seedColor) {
@@ -1761,64 +1827,6 @@ private fun runDesktopApp(args: Array<String>) {
                         window.removeWindowListener(listener)
                         window.removeWindowStateListener(windowStateListener)
                         window.removeComponentListener(componentListener)
-                    }
-                }
-            }
-
-            LaunchedEffect(awtFrame, taoWindow) {
-                startup.appFrame.await()
-                windowsIdentity?.join()
-                SystemMediaManager.onQuit = {
-                    AppLogger.info("Main", "Media controls requested quit, shutting down")
-                    shutdownApp { exitProcess(0) }
-                }
-                SystemMediaManager.initialize()
-                SystemMediaManager.onRaise = ComposeTrayManager::showWindow
-                TaskbarProgressManager.initialize(awtFrame)
-            }
-
-            LaunchedEffect(awtFrame, taoWindow) {
-                ComposeTrayManager.initialize(windowState, awtFrame, taoWindow) {
-                    shutdownApp { exitProcess(0) }
-                }
-                DesktopSingleInstance.setRestoreHandler { payload ->
-                    ComposeTrayManager.showWindow()
-                    if (DesktopUrlHandler.canHandle(payload)) {
-                        DesktopUrlHandler.handleUrl(payload)
-                    }
-                }
-                startup.appFrame.await()
-                // Hiding with no working system tray would leave the app unreachable.
-                if (Settings.shared.startMinimizedToTray && java.awt.SystemTray.isSupported()) ComposeTrayManager.hideWindow()
-                if (!OsUtil.isMac) withContext(Dispatchers.IO) { DesktopUrlHandler.install() }
-                DesktopUrlHandler.onUiReady()
-            }
-
-            LaunchedEffect(Unit) {
-                // Marked albums/playlists cover the songs inside them; reload those once per start (also covers marks synced in).
-                startup.appFrame.await()
-                withContext(Dispatchers.IO) {
-                    com.metrolist.shared.settings.CollectionMarkMembers.refreshMarked { mark ->
-                        val item: com.metrolist.shared.model.YTItem? =
-                            when (mark.kind) {
-                                com.metrolist.shared.settings.MarkKind.ALBUM -> {
-                                    com.metrolist.shared.model
-                                        .AlbumItem(mark.id, mark.title, mark.thumbnail, emptyList())
-                                }
-
-                                com.metrolist.shared.settings.MarkKind.PLAYLIST -> {
-                                    com.metrolist.shared.model
-                                        .PlaylistItem(mark.id, mark.title, mark.thumbnail)
-                                }
-
-                                else -> {
-                                    null
-                                }
-                            }
-                        item?.let {
-                            com.metrolist.desktop.ui.components
-                                .loadMediaSongs(it, emptyList())
-                        }
                     }
                 }
             }

@@ -10,6 +10,9 @@ internal class DesktopStartup {
     val windowShown = CompletableDeferred<Unit>()
     val appFrame = CompletableDeferred<Unit>()
 
+    // fork: started to the tray, appFrame completes at once, so backend-bound work waits for this instead.
+    val backendReady = CompletableDeferred<Unit>()
+
     @Volatile
     var initialized = false
         private set

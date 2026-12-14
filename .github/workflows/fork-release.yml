@@ -1,14 +1,8 @@
 name: Fork release
 
-# Publishes one GitHub release tagged v<upstream>+<custom>, building only the platforms that need it.
-# Triggered by pushing a tag v<upstream>+<custom> (the tag is the version), or manually, in which case the version
-# is composed from gradle.properties and fork/custom-version.txt on the dispatched commit.
-#
-# Tag push: platforms are chosen from what changed since the previous release tag. Shared code rebuilds Android
-# and Windows; androidApp/ only Android; desktopApp/ only Windows. Linux, macOS and iOS build only when files
-# made for them changed (names containing linux/macos/darwin/dmg, flatpak/, aur/). iOS is not built on tag
-# pushes (known issue: the link step runs out of memory); tick it on manual dispatch to try.
-# Manual dispatch builds exactly the platforms ticked. A release without a platform's asset simply lacks that file.
+# Releases v<upstream>+<custom> on a tag push or manual dispatch.
+# Tag pushes build the platforms whose code changed since the previous release tag. iOS is manual only: its link
+# step runs out of memory on the runner.
 
 on:
   push:
@@ -85,8 +79,7 @@ jobs:
               common='^(shared/|listenTogetherProto/|metroproto/|opusDecoder/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties)'
               if grep -qE "$common|^androidApp/" <<<"$changed"; then android=true; fi
               if grep -qE "$common|^(desktopApp/|metro-wv2-helper/)" <<<"$changed"; then windows=true; fi
-              # Linux and macOS build only when files made for them changed (shared code alone does not trigger them).
-              # iOS is never selected on a tag push: its link step runs out of memory on the runner (known issue, unsupported).
+              if grep -qE "$common|^desktopApp/" <<<"$changed"; then linux=true macos=true; fi
               own="$(grep -vE '^(docs/|scripts/|assets/|fork/)' <<<"$changed" || true)"
               if grep -qiE 'linux|^(flatpak/|aur/|packaging/(flatpak|aur|nix)/)' <<<"$own"; then linux=true; fi
               if grep -qiE 'macos|darwin|dmg|^packaging/homebrew/' <<<"$own"; then macos=true; fi

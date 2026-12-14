@@ -1931,13 +1931,15 @@ private fun runDesktopApp(args: Array<String>) {
             FloatingLyricsWindow()
         }
         // Same reason: the miniplayer must open, close and update while the main window sits in the tray.
-        if (integrationsReady && Settings.shared.desktopOnboardingComplete) {
+        // These read PlayerState, so they also wait for backendReady: a hidden start completes appFrame at once, and
+        // composing before initializeBackend has created PlayerState's states crashes on reading them.
+        if (integrationsReady && backendReady && Settings.shared.desktopOnboardingComplete) {
             MiniplayerWindow()
         }
-        if (integrationsReady) FloatingWindowsHotkey()
+        if (integrationsReady && backendReady) FloatingWindowsHotkey()
 
         // System tray icon (stock Compose Tray on macOS, ComposeNativeTray on Linux/Windows)
-        if (integrationsReady) {
+        if (integrationsReady && backendReady) {
             with(ComposeTrayManager) {
                 TrayIcon()
             }

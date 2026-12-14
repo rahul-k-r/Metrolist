@@ -9,7 +9,10 @@ import com.metrolist.android.deviceconnect.toPlayerRepeatMode
 import com.metrolist.shared.deviceconnect.DcLocalPlaybackState
 import com.metrolist.shared.deviceconnect.DcPlaybackSnapshot
 import com.metrolist.shared.deviceconnect.DcScrobbleSession
+import com.metrolist.shared.deviceconnect.DcSleepTimer
 import com.metrolist.shared.deviceconnect.DeviceConnectPlaybackPort
+import com.metrolist.shared.deviceconnect.toDcSleepTimer
+import com.metrolist.shared.deviceconnect.toSleepTimerState
 import com.metrolist.shared.discord.DiscordRpcManager
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.playback_unable_to_play_queued_track
@@ -17,6 +20,7 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.isVideoSong
 import com.metrolist.shared.playback.MusicQueueSnapshot
 import com.metrolist.shared.playback.PlaybackSeekSource
+import com.metrolist.shared.playback.SleepTimerController
 import com.metrolist.shared.scrobble.ScrobbleManager
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.utils.Logger
@@ -56,6 +60,7 @@ internal class AndroidDeviceConnectPlayback(
     private val onSave: () -> Unit,
     private val onQueueCleared: () -> Unit,
     private val onDiscordUpdate: () -> Unit,
+    private val sleepTimer: () -> SleepTimerController,
 ) {
     var playbackReleased = false
         private set
@@ -84,7 +89,9 @@ internal class AndroidDeviceConnectPlayback(
             override suspend fun snapshot(): DcLocalPlaybackState =
                 withContext(Dispatchers.Main.immediate) {
                     check(!playbackReleased)
-                    controllerPlayback?.let { return@withContext it.copy(positionMs = player.getRealtimePositionMs()) }
+                    controllerPlayback?.let {
+                        return@withContext it.copy(positionMs = player.getRealtimePositionMs(), sleepTimer = ownSleepTimer())
+                    }
                     DcLocalPlaybackState(
                         queue = player.queueSnapshots.value,
                         title = queue.queueTitle.value,
@@ -105,8 +112,15 @@ internal class AndroidDeviceConnectPlayback(
                         explicitRadioQueue = queue.explicitRadioQueue,
                         recommendationsLocked = queue.recommendationsLocked,
                         scrobbleSession = scrobbleManager.session(),
+                        sleepTimer = ownSleepTimer(),
                     )
                 }
+
+            private fun ownSleepTimer(): DcSleepTimer? =
+                sleepTimer()
+                    .takeUnless { it.isMirroring }
+                    ?.currentState()
+                    ?.toDcSleepTimer()
 
             override suspend fun apply(
                 snapshot: DcPlaybackSnapshot,
@@ -322,6 +336,24 @@ internal class AndroidDeviceConnectPlayback(
             override suspend fun setVideoMode(enabled: Boolean?) =
                 withContext(Dispatchers.Main.immediate) {
                     if (!playbackReleased) video.setVideoMode(enabled ?: !video.isVideoViewerVisible.value)
+                }
+
+            override suspend fun setSleepTimer(timer: DcSleepTimer?) =
+                withContext(Dispatchers.Main.immediate) {
+                    if (playbackReleased) return@withContext
+                    val controller = sleepTimer()
+                    when {
+                        timer == null -> controller.cancel()
+                        timer.stopAfterCurrentSong -> controller.stopAfterCurrentSong(timer.fadeOut)
+                        else -> controller.start(timer.remainingMs, timer.fadeOut, timer.finishCurrentSong)
+                    }
+                }
+
+            override suspend fun showControllerSleepTimer(timer: DcSleepTimer?) =
+                withContext(Dispatchers.Main.immediate) {
+                    if (playbackReleased) return@withContext
+                    val controller = sleepTimer()
+                    if (timer != null || controller.isMirroring) controller.mirror(timer?.toSleepTimerState())
                 }
 
             override suspend fun seekTo(positionMs: Long) =

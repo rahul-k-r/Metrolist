@@ -695,7 +695,7 @@ fun PlayerMenuPanel(
                                 stringResource(Res.string.stop_music_after_set_time)
                             },
                         ) {
-                            if (sleepActive) PlayerState.clearSleepTimer() else onShowSleepTimerDialog?.invoke()
+                            if (sleepActive) PlayerState.requestSleepTimerCancel() else onShowSleepTimerDialog?.invoke()
                             onDismiss()
                         }
                     },

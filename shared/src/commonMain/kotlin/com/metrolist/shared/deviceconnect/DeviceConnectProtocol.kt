@@ -132,6 +132,8 @@ data class DeviceInfoPayload(
     val deviceType: String = DeviceConnectDeviceType.UNKNOWN.wireName,
     /** Peers without this flag treat a [DcMessageTypes.DATA] frame as a protocol violation, so it gates every send. */
     val supportsDataSync: Boolean = false,
+    /** Peers without this flag cannot decode [DcPlaybackAction.SLEEP_TIMER], so it gates every such command. */
+    val supportsSleepTimer: Boolean = false,
 )
 
 @Serializable

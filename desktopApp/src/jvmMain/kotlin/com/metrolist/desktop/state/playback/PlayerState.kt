@@ -41,6 +41,7 @@ import com.metrolist.shared.deviceconnect.DcPlaybackCommand
 import com.metrolist.shared.deviceconnect.DcPlaybackSnapshot
 import com.metrolist.shared.deviceconnect.DcRepeatMode
 import com.metrolist.shared.deviceconnect.DcScrobbleSession
+import com.metrolist.shared.deviceconnect.DcSleepTimer
 import com.metrolist.shared.deviceconnect.DeviceConnectPlaybackPort
 import com.metrolist.shared.discord.DiscordRpcManager
 import com.metrolist.shared.generated.resources.Res
@@ -584,7 +585,9 @@ object PlayerState {
 
             override suspend fun snapshot(): DcLocalPlaybackState =
                 withContext(Dispatchers.Main) {
-                    controllerPlayback?.let { return@withContext it.copy(positionMs = player.currentPlaybackPositionMs()) }
+                    controllerPlayback?.let {
+                        return@withContext it.copy(positionMs = player.currentPlaybackPositionMs(), sleepTimer = ownSleepTimer())
+                    }
                     DcLocalPlaybackState(
                         queue = queue.snapshots.value,
                         title = syncSession.title,
@@ -602,6 +605,7 @@ object PlayerState {
                         explicitRadioQueue = syncSession.explicitRadioQueue,
                         recommendationsLocked = syncSession.recommendationsLocked,
                         scrobbleSession = scrobbleManager.session(),
+                        sleepTimer = ownSleepTimer(),
                     )
                 }
 
@@ -706,6 +710,16 @@ object PlayerState {
                         // Also when the viewer is already hidden: the video version may still be the playing track.
                         closeVideoViewer()
                     }
+                }
+
+            override suspend fun setSleepTimer(timer: DcSleepTimer?) =
+                withContext(Dispatchers.Main) {
+                    applySleepTimer(timer)
+                }
+
+            override suspend fun showControllerSleepTimer(timer: DcSleepTimer?) =
+                withContext(Dispatchers.Main) {
+                    showRemoteSleepTimer(timer)
                 }
 
             override suspend fun extendQueue(shouldCommit: () -> Boolean): DcLocalPlaybackState? {
@@ -2294,7 +2308,7 @@ object PlayerState {
                 flushPodcastProgress()
                 completedCachePlaybackInstanceId.value = completedPlaybackInstanceId
                 if (deviceConnect.isActive) {
-                    if (sleepTimerStopAfterCurrentSong) {
+                    if (sleepTimerStopAfterCurrentSong && !sleepTimerMirrored) {
                         setPlaybackPlaying(false)
                         clearSleepTimer()
                     } else if (deviceConnect.isFollowing || !transitions.onEof(completedPlaybackInstanceId)) {
@@ -2773,6 +2787,10 @@ object PlayerState {
     private var sleepTimerGain = 1f
     var sleepTimerFadeOut by mutableStateOf(false)
         private set
+
+    // The shown timer runs on the device this one follows: counted down here, but never pausing or fading.
+    private var sleepTimerMirrored = false
+    private var sleepTimerDeadline: SleepTimerDeadline? = null
     private val castTimerVolume = DesktopSleepTimerCastVolume()
 
     private val related =
@@ -3962,6 +3980,8 @@ object PlayerState {
         if (isListenTogetherGuest() || (!stopAfterCurrentSong && durationMs <= 0L)) return
         sleepTimerJob?.cancel()
         applySleepTimerGain(1f)
+        sleepTimerMirrored = false
+        sleepTimerDeadline = null
         sleepTimerStopAfterCurrentSong = stopAfterCurrentSong
         sleepTimerFinishCurrentSong = finishCurrentSong
         sleepTimerFadeOut = fadeOut
@@ -3976,10 +3996,13 @@ object PlayerState {
                         if (fadeOut) applySleepTimerGain(gain)
                     }
                 }
+            deviceConnect.localStateChanged()
             return
         }
         val deadline = SleepTimerDeadline(durationMs)
+        sleepTimerDeadline = deadline
         sleepTimerTimeLeftMs.value = durationMs
+        deviceConnect.localStateChanged()
         sleepTimerJob =
             scope.launch {
                 deadline.awaitExpiry(
@@ -4021,14 +4044,81 @@ object PlayerState {
     }
 
     fun clearSleepTimer() {
+        val hadOwnTimer = sleepTimerEnabled && !sleepTimerMirrored
         sleepTimerJob?.cancel()
         sleepTimerJob = null
+        sleepTimerMirrored = false
+        sleepTimerDeadline = null
         sleepTimerEnabled = false
         sleepTimerTimeLeftMs.value = 0L
         sleepTimerStopAfterCurrentSong = false
         sleepTimerFinishCurrentSong = false
         sleepTimerFadeOut = false
         applySleepTimerGain(1f)
+        if (hadOwnTimer) deviceConnect.localStateChanged()
+    }
+
+    /** UI entry point: while following, the timer belongs to the device that plays. */
+    fun requestSleepTimer(
+        durationMs: Long,
+        stopAfterCurrentSong: Boolean,
+        fadeOut: Boolean,
+        finishCurrentSong: Boolean = false,
+    ) {
+        if (!stopAfterCurrentSong && durationMs <= 0L) return
+        val timer = DcSleepTimer(if (stopAfterCurrentSong) 0L else durationMs, stopAfterCurrentSong, fadeOut, finishCurrentSong)
+        if (routeSleepTimer(timer)) return
+        startSleepTimer(durationMs, stopAfterCurrentSong, fadeOut, finishCurrentSong)
+    }
+
+    /** UI entry point for cancelling; see [requestSleepTimer]. */
+    fun requestSleepTimerCancel() {
+        if (routeSleepTimer(null)) return
+        clearSleepTimer()
+    }
+
+    private fun routeSleepTimer(timer: DcSleepTimer?): Boolean =
+        deviceConnect.routesSleepTimer && deviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.SLEEP_TIMER, sleepTimer = timer))
+
+    private fun ownSleepTimer(): DcSleepTimer? {
+        if (!sleepTimerEnabled || sleepTimerMirrored) return null
+        val remaining = if (sleepTimerStopAfterCurrentSong) 0L else sleepTimerDeadline?.remainingMs() ?: sleepTimerTimeLeftMs.value
+        return DcSleepTimer(remaining, sleepTimerStopAfterCurrentSong, sleepTimerFadeOut, sleepTimerFinishCurrentSong)
+    }
+
+    private fun applySleepTimer(timer: DcSleepTimer?) {
+        when {
+            timer == null -> clearSleepTimer()
+            timer.stopAfterCurrentSong -> startSleepTimer(0L, stopAfterCurrentSong = true, fadeOut = timer.fadeOut)
+            else -> startSleepTimer(timer.remainingMs, stopAfterCurrentSong = false, timer.fadeOut, timer.finishCurrentSong)
+        }
+    }
+
+    private fun showRemoteSleepTimer(timer: DcSleepTimer?) {
+        if (timer == null) {
+            if (sleepTimerMirrored) clearSleepTimer()
+            return
+        }
+        clearSleepTimer()
+        sleepTimerMirrored = true
+        sleepTimerStopAfterCurrentSong = timer.stopAfterCurrentSong
+        sleepTimerFinishCurrentSong = timer.finishCurrentSong
+        sleepTimerFadeOut = timer.fadeOut
+        sleepTimerEnabled = true
+        if (timer.stopAfterCurrentSong) {
+            sleepTimerJob =
+                scope.launch {
+                    endOfSongSleepTimerProgress(playbackPosition, playbackDuration, player.playbackSpeed).collect { (remaining, _) ->
+                        sleepTimerTimeLeftMs.value = remaining ?: 0L
+                    }
+                }
+            return
+        }
+        val deadline = SleepTimerDeadline(timer.remainingMs)
+        sleepTimerDeadline = deadline
+        sleepTimerTimeLeftMs.value = timer.remainingMs
+        // Expiry is the playing device's to act on; its next state replaces this one.
+        sleepTimerJob = scope.launch { deadline.awaitExpiry(false, sleepTimerTimeLeftMs, playbackUiVisible, applyGain = {}) }
     }
 
     fun refreshHistory() = library.refreshHistory()

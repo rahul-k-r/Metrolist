@@ -48,6 +48,14 @@ Radio replacement can set `preserveCurrentTrack`. A matching ready seed retains 
 
 A `REPLACE_QUEUE` command carries `recommendationsLocked` to keep a selected-song-only queue from expanding on targets that read the field. Those targets apply it before any bootstrap or auto-load and report it in snapshots; a later replacement clears it. Peers that predate the field ignore it and may expand the queue depending on the command's `finite` value and their auto-load setting. Android Auto Radio replacements send repeat OFF so the target and its controllers expand the seed instead of repeating it; a replacement without a repeat override preserves the target's repeat mode. A transient Radio seed lock stays local and is never persisted.
 
+## Sleep timer
+
+The audible target runs the sleep timer, so it pauses even when its controllers disconnect or sleep. Authenticated `supportsSleepTimer` defaults false. Send `SLEEP_TIMER` only to a capable target; a null `sleepTimer` cancels. Older peers ignore the timer field in snapshots.
+
+Snapshots carry the target's timer with `remainingMs` valid when sent. The session tracks it apart from the canonical state, because devices share no clock. Controllers re-anchor it to their own clock and count down locally without acting on it. Only a changed timer goes out, as a full `STATE` with a new revision, not every countdown step. A stop-after-current-song timer follows the track position instead of `remainingMs`. A target that receives a timer while it is still applying a state reports the timer at once but hands it to its player only when the apply ends, because stop after current song needs the new track loaded. Android counts these times with `elapsedRealtime`, so time asleep is counted.
+
+The timer moves with playback. A transfer or pull-back carries it to the new target and cancels it on the old one. A pausing release from a capable controller cancels the old target's timer, because the controller took it along. A transfer without a timer leaves the receiving device's own timer running. A device that starts following a capable target hands its own timer over by command if the target has none. While a controller follows an older target, its own timer keeps running and pauses the target through a command, as before; switching to a capable target hands that timer over too.
+
 ## Transport and account identity
 
 Admission allows two unauthenticated incoming connections per source and four total. Preserve capacity for authenticated/outgoing peers. Discovery retains alternate endpoints and does not replace a live authenticated endpoint with advertisements.

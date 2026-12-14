@@ -88,16 +88,20 @@ class DeviceConnectManager
         private val requestedServerPort: Int = 0,
         private val localAddressProvider: () -> Set<String> = { getLocalIpV4Addresses().toSet() },
         private val pairingTimeSource: TimeSource = TimeSource.Monotonic,
+        private val playbackClockMs: () -> Long = monotonicMillisClock(),
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
     ) {
+        /** [playbackClockMs] must keep counting while the device sleeps, or a handed-over sleep timer comes back too long. */
         constructor(
             serverPort: Int = 0,
             localDeviceType: DeviceConnectDeviceType = DeviceConnectDeviceType.UNKNOWN,
+            playbackClockMs: () -> Long = monotonicMillisClock(),
         ) : this(
             Settings.shared,
             AccountIdentity::snapshot,
             { buildLocalDeviceInfo(localDeviceType) },
             requestedServerPort = serverPort,
+            playbackClockMs = playbackClockMs,
         )
 
         enum class PeerState {
@@ -217,6 +221,7 @@ class DeviceConnectManager
                 parentScope = scope,
                 localDeviceId = { localInfo?.deviceId ?: localInfoProvider().deviceId },
                 send = ::sendPlayback,
+                monotonicClockMs = playbackClockMs,
                 useLegacyShuffle = { settings.useLegacyShuffle },
                 defaultDeviceId = {
                     settings.deviceConnectDefaultDeviceId.takeIf { id ->
@@ -2243,6 +2248,7 @@ class DeviceConnectManager
                             device.id,
                             supportsPlaybackClock = supportsPlaybackClock && payload.supportsPlaybackClock,
                             supportsPlaybackPitch = supportsPlaybackPitch && payload.supportsPlaybackPitch,
+                            supportsSleepTimer = payload.supportsSleepTimer,
                         )
                     } else if (connections.values.none { it.device.id == device.id && it.supportsPlayback() }) {
                         playbackPeers.remove(device.id)
@@ -2376,6 +2382,7 @@ class DeviceConnectManager
                         supportsPlaybackClock = supportsPlaybackClock,
                         supportsPlaybackPitch = supportsPlaybackPitch,
                         supportsDataSync = true,
+                        supportsSleepTimer = true,
                     ),
                 )
             }

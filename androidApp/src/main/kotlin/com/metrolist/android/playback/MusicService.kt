@@ -732,6 +732,7 @@ class MusicService :
                 onSave = ::savePlaybackState,
                 onQueueCleared = ::clearPersistedPlaybackState,
                 onDiscordUpdate = ::syncDiscordState,
+                sleepTimer = { sleepTimerController },
             )
         sleepTimerController =
             SleepTimerController(
@@ -746,6 +747,7 @@ class MusicService :
                         transitions.cancelNextTrackPreload()
                     },
                 elapsedRealtimeMs = SystemClock::elapsedRealtime,
+                onTimerChanged = { AndroidDeviceConnect.manager.remote.localStateChanged() },
             )
         player.startPreloadedNextAtEof = { completedInstance ->
             if (!sleepTimerController.isStopAfterCurrentSong) queueCoordinator.tryStartPreloadedNextAtEof(completedInstance)

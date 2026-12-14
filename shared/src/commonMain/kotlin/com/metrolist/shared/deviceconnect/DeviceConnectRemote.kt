@@ -28,12 +28,7 @@ class DeviceConnectRemote(
     private val localDeviceId: () -> String,
     private val send: suspend (String, DcSyncMessage) -> Boolean,
     private val transferTimeoutMs: Long = DEVICE_CONNECT_TRANSFER_TIMEOUT_MS,
-    private val monotonicClockMs: () -> Long =
-        run {
-            val origin = TimeSource.Monotonic.markNow()
-            val readClock: () -> Long = { origin.elapsedNow().inWholeMilliseconds + 1L }
-            readClock
-        },
+    private val monotonicClockMs: () -> Long = monotonicMillisClock(),
     private val defaultDeviceId: () -> String? = { null },
     private val useLegacyShuffle: () -> Boolean = { false },
 ) {
@@ -60,11 +55,28 @@ class DeviceConnectRemote(
     val queueRevision: Long? get() = canonical?.queueRevision
     val trackRevision: Long? get() = canonical?.trackRevision
 
+    /**
+     * Sleep timer changes on this device belong to the device it follows. False for a target that predates
+     * [DcPlaybackAction.SLEEP_TIMER]: there the local timer keeps running and pauses the target through a command.
+     */
+    val routesSleepTimer: Boolean get() = isFollowing && state.value.targetId in sleepTimerPeers
+
     @Volatile var transferBlocked: () -> Boolean = { false }
 
     @Volatile private var peers = emptySet<String>()
     private val clockPeers = mutableSetOf<String>()
     private val pitchPeers = mutableSetOf<String>()
+
+    @Volatile private var sleepTimerPeers = emptySet<String>()
+
+    // The target's timer: this device's own while it plays, the followed device's while following.
+    private var sleepTimer: DcSleepTimer? = null
+    private var sleepTimerAtMs = 0L
+    private var mirroringSleepTimer = false
+    private var sleepTimerHandoffPending = false
+
+    // Set while a timer this target received waits for an apply to finish: see setOwnSleepTimer.
+    @Volatile private var sleepTimerAwaitsApply = false
     private val wireQueueCache = DcWireQueueCache()
     private var lastClockBroadcastMs = 0L
     private val controllers = mutableSetOf<String>()
@@ -203,7 +215,9 @@ class DeviceConnectRemote(
                 val commandRevision = if (expectedSession == null) canonical?.queueRevision ?: 0L else revision
                 if (isFollowing) {
                     val target = state.value.targetId ?: return@enqueue
-                    if (command.action == DcPlaybackAction.PITCH && target !in pitchPeers) {
+                    if ((command.action == DcPlaybackAction.PITCH && target !in pitchPeers) ||
+                        (command.action == DcPlaybackAction.SLEEP_TIMER && target !in sleepTimerPeers)
+                    ) {
                         _state.value = _state.value.copy(error = DcSyncError.NOT_ALLOWED)
                         return@enqueue
                     }
@@ -267,11 +281,14 @@ class DeviceConnectRemote(
         peerId: String,
         supportsPlaybackClock: Boolean = false,
         supportsPlaybackPitch: Boolean = false,
+        supportsSleepTimer: Boolean = false,
     ) {
         enqueue {
             peers += peerId
             if (supportsPlaybackClock) clockPeers += peerId else clockPeers -= peerId
-            if (supportsPlaybackPitch) pitchPeers += peerId else pitchPeers -= peerId        }
+            if (supportsPlaybackPitch) pitchPeers += peerId else pitchPeers -= peerId
+            sleepTimerPeers = if (supportsSleepTimer) sleepTimerPeers + peerId else sleepTimerPeers - peerId
+        }
     }
 
     fun onPeerDisconnected(
@@ -282,6 +299,7 @@ class DeviceConnectRemote(
             peers -= peerId
             clockPeers -= peerId
             pitchPeers -= peerId
+            sleepTimerPeers -= peerId
             if (isFollowing && peerId == state.value.targetId) {
                 endSession(pause = true, error = DcSyncError.UNAVAILABLE.takeUnless { intentional })
             } else if (controllers.remove(peerId)) {
@@ -299,6 +317,7 @@ class DeviceConnectRemote(
                 peers = emptySet()
                 clockPeers.clear()
                 pitchPeers.clear()
+                sleepTimerPeers = emptySet()
             } finally {
                 stopped.complete(Unit)
             }
@@ -407,7 +426,7 @@ class DeviceConnectRemote(
                 revision = 1L,
                 queueRevision = 1L,
                 trackRevision = 1L,
-                playback = local,
+                playback = local.copy(sleepTimer = timerToHandOver().takeIf { deviceId in sleepTimerPeers }),
                 anchorTimeMs = monotonicClockMs(),
                 queueStateId = newId(),
             )
@@ -435,12 +454,16 @@ class DeviceConnectRemote(
         sessionId: String,
         snapshot: DcPlaybackSnapshot?,
     ) {
-        if (!isFollowing) notifyPeersOfStop()
+        val wasFollowing = isFollowing
+        val timerIsOwn = !mirroringSleepTimer && !sleepTimerAwaitsApply
+        val timer = timerToHandOver()
+        sleepTimerAwaitsApply = false
+        if (!wasFollowing) notifyPeersOfStop()
         cancelApply()
         tickJob?.cancel()
         tickJob = null
         controllers.clear()
-        canonical = snapshot
+        canonical = snapshot?.let { it.copy(playback = it.playback.copy(sleepTimer = null)) }
         controllerAnchorMs = monotonicClockMs()
         _state.value =
             DcSyncState(sessionId = sessionId, targetId = deviceId, playbackAvailable = port != null)
@@ -448,10 +471,42 @@ class DeviceConnectRemote(
         port?.setExternalReportingEnabled(enabled = false, session = null)
         port?.setAudioOutputEnabled(false)
         port?.setControllerPlayback(
-            (snapshot?.playback ?: DcLocalPlaybackState()).copy(positionMs = snapshot?.playback?.positionMs ?: 0L),
+            (canonical?.playback ?: DcLocalPlaybackState()).copy(positionMs = snapshot?.playback?.positionMs ?: 0L),
             provisional = true,
         )
+        handOverSleepTimer(deviceId, timer, timerIsOwn)
         startPendingTimeout(deviceId)
+    }
+
+    /**
+     * The timer that goes with this device's playback when it starts following another device: the mirrored one, or
+     * one still waiting for an apply, or this device's own, which also runs here while following an older target.
+     */
+    private suspend fun timerToHandOver(): DcSleepTimer? =
+        if (mirroringSleepTimer || sleepTimerAwaitsApply) sleepTimerNow() else port?.snapshot()?.sleepTimer
+
+    /**
+     * A capable target takes the timer over: it arrives with the transferred state, or by command once the target's
+     * first state shows none of its own. An older target cannot run it, so it keeps running here.
+     */
+    private suspend fun handOverSleepTimer(
+        deviceId: String,
+        timer: DcSleepTimer?,
+        timerIsOwn: Boolean,
+    ) {
+        if (deviceId in sleepTimerPeers) {
+            if (timerIsOwn && timer != null) port?.setSleepTimer(null)
+            trackSleepTimer(timer)
+            sleepTimerHandoffPending = timer != null
+            mirroringSleepTimer = true
+            port?.showControllerSleepTimer(timer)
+        } else {
+            if (mirroringSleepTimer) port?.showControllerSleepTimer(null)
+            if (!timerIsOwn && timer != null) port?.setSleepTimer(timer)
+            trackSleepTimer(null)
+            sleepTimerHandoffPending = false
+            mirroringSleepTimer = false
+        }
     }
 
     private fun startPendingTimeout(
@@ -484,9 +539,11 @@ class DeviceConnectRemote(
             return
         }
         val resume = canonical
+        val timer = sleepTimerNow().takeIf { mirroringSleepTimer }
         endSession(pause = true, error = error)
         val playback = port
         if (resume != null && playback != null) playback.apply(resume, resume.playback.positionMs) { port === playback && !isActive }
+        if (timer != null) playback?.setSleepTimer(timer)
     }
 
     private suspend fun receiveState(
@@ -498,7 +555,8 @@ class DeviceConnectRemote(
             sendError(peerId, DcSyncError.INVALID_MESSAGE)
             return
         }
-        val accepted = if (peerId in clockPeers) snapshot else snapshot.copy(playback = snapshot.playback.copy(ready = true))
+        val received = snapshot.copy(playback = snapshot.playback.copy(sleepTimer = null))
+        val accepted = if (peerId in clockPeers) received else received.copy(playback = received.playback.copy(ready = true))
         if (!isFollowing) {
             if (isActive || transferBlocked() || port?.snapshot()?.playing != false) return
             if (snapshot.sessionId.isBlank()) return
@@ -515,6 +573,23 @@ class DeviceConnectRemote(
         controllerAnchorMs = monotonicClockMs()
         _state.value = _state.value.copy(sessionId = snapshot.sessionId, playbackAvailable = port != null, error = null)
         applyCanonical(accepted)
+        if (mirroringSleepTimer) receiveSleepTimer(peerId, snapshot.playback.sleepTimer?.takeIf(DcSleepTimer::isValid))
+    }
+
+    private suspend fun receiveSleepTimer(
+        targetId: String,
+        timer: DcSleepTimer?,
+    ) {
+        val handoff = sleepTimerNow().takeIf { sleepTimerHandoffPending }
+        sleepTimerHandoffPending = false
+        if (timer == null && handoff != null) {
+            val command = DcPlaybackCommand(DcPlaybackAction.SLEEP_TIMER, sleepTimer = handoff)
+            sendChecked(targetId, DcSyncMessage(DcSyncMessageType.COMMAND, sessionId = state.value.sessionId, command = command))
+            return
+        }
+        val changed = !timer.sameTimerAs(sleepTimerNow())
+        trackSleepTimer(timer)
+        if (changed) port?.showControllerSleepTimer(timer)
     }
 
     private suspend fun receiveUpdate(
@@ -596,7 +671,7 @@ class DeviceConnectRemote(
                 revision = 1L,
                 queueRevision = 1L,
                 trackRevision = 1L,
-                playback = local,
+                playback = local.copy(sleepTimer = null),
                 anchorTimeMs = monotonicClockMs(),
                 queueStateId = newId(),
             )
@@ -604,6 +679,7 @@ class DeviceConnectRemote(
             sendError(requester, DcSyncError.TOO_LARGE)
             return false
         }
+        trackSleepTimer(local.sleepTimer)
         canonical = initial
         port?.adoptLocalSession(initial)
         return true
@@ -635,7 +711,7 @@ class DeviceConnectRemote(
         val previous = canonical
         val adopted =
             snapshot.copy(
-                playback = snapshot.playback.copy(volume = port?.snapshot()?.volume ?: return),
+                playback = snapshot.playback.copy(volume = port?.snapshot()?.volume ?: return, sleepTimer = null),
                 sessionId = previous?.sessionId ?: snapshot.sessionId,
                 revision = (previous?.revision ?: 0L) + 1L,
                 queueRevision = (previous?.queueRevision ?: 0L) + 1L,
@@ -649,6 +725,9 @@ class DeviceConnectRemote(
         publishState()
         if (adopted.playback.explicitRadioQueue && adopted.playback.queue.displayedItems.size == 1) port?.onExplicitRadioRequest()
         applyCanonical(adopted, seek = true)
+        // Without a timer in the transfer, one already set on this device keeps running.
+        val transferredTimer = snapshot.playback.sleepTimer?.takeIf { peerId in sleepTimerPeers && it.isValid() }
+        trackSleepTimer(if (transferredTimer != null) setOwnSleepTimer(transferredTimer) else port?.snapshot()?.sleepTimer)
         broadcastSnapshot()
     }
 
@@ -659,15 +738,22 @@ class DeviceConnectRemote(
         tickJob?.cancel()
         tickJob = null
         val playback = port
+        val timer = snapshot.playback.sleepTimer?.takeIf { mirroringSleepTimer && it.isValid() }
+        val hideTimer = mirroringSleepTimer
+        resetSleepTimer()
         _state.value = DcSyncState(playbackAvailable = playback != null)
         canonical = null
         wireQueueCache.clear()
         playback?.setControllerPlayback(null)
+        if (hideTimer) playback?.showControllerSleepTimer(null)
         playback?.setExternalReportingEnabled(enabled = true, session = snapshot.playback.scrobbleSession)
         playback?.setAudioOutputEnabled(true)
         if (playback != null) {
             if (snapshot.playback.explicitRadioQueue && snapshot.playback.queue.displayedItems.size == 1) playback.onExplicitRadioRequest()
-            playback.apply(snapshot, snapshot.playback.positionMs) { port === playback && !isActive }
+            playback.apply(snapshot.copy(playback = snapshot.playback.copy(sleepTimer = null)), snapshot.playback.positionMs) {
+                port === playback && !isActive
+            }
+            if (timer != null) playback.setSleepTimer(timer)
         }
     }
 
@@ -677,11 +763,13 @@ class DeviceConnectRemote(
     ) {
         if (isFollowing || peerId !in controllers || message.sessionId != state.value.sessionId) return
         val current = canonical ?: return
-        val handoff = current.copy(playback = current.playback.copy(positionMs = targetPosition(current)))
+        val timer = sleepTimerNow().takeIf { peerId in sleepTimerPeers }
+        val handoff = current.copy(playback = current.playback.copy(positionMs = targetPosition(current), sleepTimer = timer))
         if (!send(peerId, DcSyncMessage(DcSyncMessageType.TRANSFER, sessionId = current.sessionId, snapshot = handoff))) {
             fail(DcSyncError.UNAVAILABLE)
             return
         }
+        if (timer != null) port?.setSleepTimer(null)
         controllers -= peerId
         controllers.toList().forEach { send(it, DcSyncMessage(DcSyncMessageType.RELEASE, sessionId = current.sessionId)) }
         endSession(pause = true)
@@ -699,6 +787,11 @@ class DeviceConnectRemote(
         if (peerId !in controllers) return
         controllers -= peerId
         if (message.pause) port?.setPlaying(false)
+        // A pausing release moved playback to another device, and a capable controller took the timer along.
+        if (message.pause && peerId in sleepTimerPeers && sleepTimer != null) {
+            port?.setSleepTimer(null)
+            syncSleepTimer(null)
+        }
         if (controllers.isEmpty()) endSession(pause = false) else publishState()
     }
 
@@ -724,6 +817,12 @@ class DeviceConnectRemote(
         if (command.action == DcPlaybackAction.VIDEO_MODE) {
             // Not part of the shared snapshot: it is a presentation choice of whichever device actually plays.
             port?.setVideoMode(command.enabled)
+            return
+        }
+        if (command.action == DcPlaybackAction.SLEEP_TIMER) {
+            if (command.sleepTimer?.isValid() == false) return commandError(sender, DcSyncError.INVALID_MESSAGE)
+            if (port == null) return commandError(sender, DcSyncError.UNAVAILABLE)
+            syncSleepTimer(setOwnSleepTimer(command.sleepTimer))
             return
         }
         if ((command.isQueueIndexed() && expectedQueue != current.queueRevision) ||
@@ -789,8 +888,62 @@ class DeviceConnectRemote(
     }
 
     private suspend fun observeLocal(forceTrackChanged: Boolean) {
-        val current = canonical ?: return
+        if (canonical == null) return
         val local = port?.snapshot()?.let(wireQueueCache::sanitize) ?: return
+        observeLocalPlayback(local.copy(sleepTimer = null), forceTrackChanged)
+        if (!sleepTimerAwaitsApply) syncSleepTimer(local.sleepTimer)
+    }
+
+    /**
+     * Sets this target's own timer and returns it as the player now reports it. Mid-apply the player may not hold the
+     * new track yet, and stop after current song needs it, so the timer is only returned and set once the apply ends.
+     */
+    private suspend fun setOwnSleepTimer(timer: DcSleepTimer?): DcSleepTimer? {
+        if (applyJob?.isActive == true) {
+            sleepTimerAwaitsApply = true
+            return timer
+        }
+        val playback = port ?: return null
+        playback.setSleepTimer(timer)
+        return playback.snapshot().sleepTimer
+    }
+
+    private suspend fun applyAwaitedSleepTimer() {
+        if (!sleepTimerAwaitsApply || applyJob?.isActive == true) return
+        sleepTimerAwaitsApply = false
+        syncSleepTimer(setOwnSleepTimer(sleepTimerNow()))
+    }
+
+    /** Records this target's own timer and sends a change, not mere countdown, to its controllers. */
+    private suspend fun syncSleepTimer(local: DcSleepTimer?) {
+        val changed = !local.sameTimerAs(sleepTimerNow())
+        trackSleepTimer(local)
+        val current = canonical ?: return
+        if (!changed) return
+        // A new revision, or a controller still applying the previous one drops the state as already seen.
+        canonical = current.copy(revision = current.revision + 1)
+        broadcastSnapshot()
+    }
+
+    private fun sleepTimerNow(): DcSleepTimer? = sleepTimer?.afterElapsed(monotonicClockMs() - sleepTimerAtMs)
+
+    private fun trackSleepTimer(timer: DcSleepTimer?) {
+        sleepTimer = timer
+        sleepTimerAtMs = monotonicClockMs()
+    }
+
+    private fun resetSleepTimer() {
+        trackSleepTimer(null)
+        mirroringSleepTimer = false
+        sleepTimerHandoffPending = false
+        sleepTimerAwaitsApply = false
+    }
+
+    private suspend fun observeLocalPlayback(
+        local: DcLocalPlaybackState,
+        forceTrackChanged: Boolean,
+    ) {
+        val current = canonical ?: return
         val queueChanged = !sameDcQueue(current.playback.queue, local.queue)
         if (!(if (queueChanged) validDcPlayback(local) else validDcPlaybackScalars(local))) return
         val trackChanged =
@@ -977,6 +1130,7 @@ class DeviceConnectRemote(
                     if (generation == applyGeneration) {
                         applying = false
                         applyJob = null
+                        if (sleepTimerAwaitsApply) enqueue { applyAwaitedSleepTimer() }
                         // Paused sessions have no ticker to publish load completion.
                         if (canonical?.playback?.playing == false) localStateChanged()
                     }
@@ -1028,7 +1182,7 @@ class DeviceConnectRemote(
             sessionId = current.sessionId,
             snapshot =
                 current.copy(
-                    playback = current.playback.copy(positionMs = targetPosition(current)),
+                    playback = current.playback.copy(positionMs = targetPosition(current), sleepTimer = sleepTimerNow()),
                     anchorTimeMs = monotonicClockMs(),
                 ),
             queueStateId = current.queueStateId,
@@ -1124,8 +1278,13 @@ class DeviceConnectRemote(
         extendJob?.cancel()
         extendJob = null
         _state.value = DcSyncState(playbackAvailable = port != null, error = error)
+        val hideTimer = mirroringSleepTimer
+        val awaitedTimer = sleepTimerNow().takeIf { sleepTimerAwaitsApply && !pause }
+        resetSleepTimer()
         try {
             port?.setControllerPlayback(null)
+            if (hideTimer) port?.showControllerSleepTimer(null)
+            if (awaitedTimer != null) port?.setSleepTimer(awaitedTimer)
             if (pause) port?.setPlaying(false)
             port?.setExternalReportingEnabled(enabled = true, session = null)
             port?.setAudioOutputEnabled(true)
@@ -1144,3 +1303,8 @@ private const val DEVICE_CONNECT_TRANSFER_TIMEOUT_MS = 10_000L
 private const val CLOCK_CORRECTION_INTERVAL_MS = 10_000L
 private const val APPLY_RETRY_DELAY_MS = 3_000L
 private const val TARGET_REANCHOR_TOLERANCE_MS = 300L
+
+internal fun monotonicMillisClock(): () -> Long {
+    val origin = TimeSource.Monotonic.markNow()
+    return { origin.elapsedNow().inWholeMilliseconds + 1L }
+}

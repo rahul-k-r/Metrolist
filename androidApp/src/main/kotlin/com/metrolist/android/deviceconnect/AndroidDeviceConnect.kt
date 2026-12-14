@@ -10,6 +10,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.Player
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
@@ -23,7 +24,11 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.MusicQueueSnapshot
 
 object AndroidDeviceConnect {
-    val manager = DeviceConnectManager(localDeviceType = DeviceConnectDeviceType.ANDROID_PHONE)
+    val manager =
+        DeviceConnectManager(
+            localDeviceType = DeviceConnectDeviceType.ANDROID_PHONE,
+            playbackClockMs = SystemClock::elapsedRealtime,
+        )
 
     fun intercept(
         command: DcPlaybackCommand,

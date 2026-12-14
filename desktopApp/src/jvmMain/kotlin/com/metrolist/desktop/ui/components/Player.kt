@@ -241,10 +241,15 @@ internal fun SleepTimerDialog(onDismiss: () -> Unit) {
             ),
         onDismiss = onDismiss,
         onStart = { durationMs, fadeOut, finishCurrentSong ->
-            PlayerState.startSleepTimer(durationMs, stopAfterCurrentSong = false, fadeOut = fadeOut, finishCurrentSong = finishCurrentSong)
+            PlayerState.requestSleepTimer(
+                durationMs,
+                stopAfterCurrentSong = false,
+                fadeOut = fadeOut,
+                finishCurrentSong = finishCurrentSong,
+            )
         },
-        onStopAfterCurrentSong = { fadeOut -> PlayerState.startSleepTimer(0L, stopAfterCurrentSong = true, fadeOut = fadeOut) },
-        onCancelTimer = PlayerState::clearSleepTimer,
+        onStopAfterCurrentSong = { fadeOut -> PlayerState.requestSleepTimer(0L, stopAfterCurrentSong = true, fadeOut = fadeOut) },
+        onCancelTimer = PlayerState::requestSleepTimerCancel,
         allowEndOfSong = !PlayerState.isLiveStream,
     )
 }

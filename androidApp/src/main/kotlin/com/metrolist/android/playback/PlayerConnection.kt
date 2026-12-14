@@ -19,6 +19,7 @@ import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.deviceconnect.DcPlaybackAction
 import com.metrolist.shared.deviceconnect.DcPlaybackCommand
+import com.metrolist.shared.deviceconnect.DcSleepTimer
 import com.metrolist.shared.deviceconnect.DcSyncError
 import com.metrolist.shared.deviceconnect.DeviceConnectManager
 import com.metrolist.shared.deviceconnect.castDeviceNameOrNull
@@ -1471,19 +1472,27 @@ class PlayerConnection(
         fadeOut: Boolean,
         finishCurrentSong: Boolean,
     ) {
+        if (durationMs > 0L && routeSleepTimer(DcSleepTimer(durationMs, fadeOut = fadeOut, finishCurrentSong = finishCurrentSong))) return
         if (deferUntilConnected { startSleepTimer(durationMs, fadeOut, finishCurrentSong) }) return
         musicService?.sleepTimerController?.start(durationMs, fadeOut, finishCurrentSong)
     }
 
     override fun stopAfterCurrentSong(fadeOut: Boolean) {
+        if (routeSleepTimer(DcSleepTimer(stopAfterCurrentSong = true, fadeOut = fadeOut))) return
         if (deferUntilConnected { stopAfterCurrentSong(fadeOut) }) return
         musicService?.sleepTimerController?.stopAfterCurrentSong(fadeOut)
     }
 
     override fun cancelSleepTimer() {
+        if (routeSleepTimer(null)) return
         if (bindingRequested && deferUntilConnected { cancelSleepTimer() }) return
         musicService?.sleepTimerController?.cancel()
     }
+
+    /** While following, the timer belongs to the device that plays. */
+    private fun routeSleepTimer(timer: DcSleepTimer?): Boolean =
+        AndroidDeviceConnect.manager.remote.routesSleepTimer &&
+            AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.SLEEP_TIMER, sleepTimer = timer))
 
     override fun startRadio(song: SongItem) {
         if (deferUntilConnected { startRadio(song) }) return

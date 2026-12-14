@@ -32,11 +32,8 @@ data class CounterpartPositionMap(
     }
 
     /**
-     * Inside a segment the mapping is exact. Elsewhere it interpolates between the neighbouring segment edges,
-     * from 0 before the first segment and towards the track ends after the last when their durations are known,
-     * so positions and lyric lines outside the markers keep their spacing instead of piling onto a segment edge.
-     * When one source position appears in several segments (a repeated section), the one nearest the
-     * proportional position is used if the durations are known.
+     * Outside the segments it interpolates, so lyric lines keep their spacing instead of piling onto a segment edge.
+     * A source position in several segments (a repeated section) takes the one nearest the proportional position.
      */
     fun mappedPosition(
         positionMs: Long,

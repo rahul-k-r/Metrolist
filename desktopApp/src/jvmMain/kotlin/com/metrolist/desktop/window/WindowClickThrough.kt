@@ -12,16 +12,13 @@ private const val WS_EX_TRANSPARENT = 0x20
 private const val WS_EX_LAYERED = 0x80000
 private const val LWA_ALPHA = 0x2
 
-/** The extended style with mouse pass-through on or off; the layered bit is required for the transparent bit to take effect. */
+/** The layered bit is required for the transparent bit to take effect. */
 internal fun clickThroughExStyle(
     current: Int,
     enabled: Boolean,
 ): Int = if (enabled) current or WS_EX_TRANSPARENT or WS_EX_LAYERED else current and WS_EX_TRANSPARENT.inv()
 
-/**
- * Lets mouse input fall through [window] to whatever is beneath it: `WS_EX_TRANSPARENT` on Windows, `ignoresMouseEvents`
- * on macOS, an empty XShape input region on X11/XWayland. A native-Wayland JVM has no equivalent and logs a warning.
- */
+/** A native-Wayland JVM has no equivalent and logs a warning. */
 internal fun setWindowClickThrough(
     window: Window,
     enabled: Boolean,

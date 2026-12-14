@@ -3,7 +3,7 @@ package com.metrolist.shared.deviceconnect
 import com.metrolist.shared.cast.CastConnectionStatus
 import com.metrolist.shared.cast.CastState
 
-/** Name of the device audio is routed to, or null when it plays on this device. Cast wins over following. */
+/** Cast wins over following. */
 fun resolvePlayingOnDevice(
     castDeviceName: String?,
     followingPeerName: String?,

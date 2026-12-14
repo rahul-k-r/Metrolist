@@ -40,12 +40,8 @@ internal interface PageBoundWebView : PageBoundScriptTarget {
 }
 
 /**
- * Drives the page-bound token WebView on Windows for as long as the caller's coroutine runs.
- *
- * The WebView lives in a never-shown top-level window created on the EDT, the thread wry creates and services it on.
- * Embedding it in an AWT window instead parents an EDT-owned HWND under a toolkit-owned one: the toolkit thread then
- * sends it synchronous focus, IME and DPI messages while the EDT can be blocked waiting on the toolkit, which hangs
- * the whole UI. Wry keeps the WebView marked visible, so the page is not throttled.
+ * The WebView lives in a never-shown top-level window on the EDT. Embedding it in an AWT window instead parents an
+ * EDT-owned HWND under a toolkit-owned one, and the toolkit's synchronous focus/IME/DPI messages can hang the UI.
  */
 internal suspend fun runWindowsPageBoundTokenHost(
     runtime: DesktopPageBoundTokenRuntime,
@@ -147,7 +143,6 @@ internal class WindowsPageBoundWebView private constructor(
             url: String,
             dataDirectory: String,
         ): WindowsPageBoundWebView {
-            // wry binds a WebView to its creating thread and is serviced by the EDT pump below.
             check(EventQueue.isDispatchThread()) { "Page-bound token WebView must be created on the EDT" }
             val window =
                 checkNotNull(

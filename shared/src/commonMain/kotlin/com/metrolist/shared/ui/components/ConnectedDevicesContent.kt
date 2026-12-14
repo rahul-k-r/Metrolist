@@ -96,7 +96,6 @@ fun ConnectedDevicesContent(
     permissionRequired: Boolean = false,
     onOpenIntegrations: (() -> Unit)? = null,
     closeButtonModifier: Modifier = Modifier,
-    /** Volume of the device being controlled; the slider shows only while another Metrolist device is playing. */
     volume: Float? = null,
     onVolumeChange: ((Float) -> Unit)? = null,
 ) {
@@ -199,7 +198,6 @@ fun ConnectedDevicesContent(
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     val thisDeviceRows = if (thisDeviceAction != null) 1 else 0
                     val count = thisDeviceRows + availableCast.size + availablePeers.size
-                    // Playing here again must not require disconnecting from the target first.
                     if (thisDeviceAction != null) {
                         ConnectedDeviceRow(
                             stringResource(Res.string.this_device),
@@ -309,7 +307,6 @@ fun ConnectedDevicesContent(
 
 internal enum class ThisDeviceAction { DISCONNECT_CAST, PULL_BACK }
 
-/** What choosing this device does while playback is routed elsewhere; null when it already plays here. */
 internal fun thisDeviceAction(
     castActive: Boolean,
     peerActive: Boolean,
@@ -325,8 +322,7 @@ private fun RemoteVolumeSlider(
     volume: Float,
     onVolumeChange: (Float) -> Unit,
 ) {
-    // While dragging, show the thumb locally and send at most one value per interval, plus the final one on release;
-    // otherwise echoes from the other device pull the thumb back and a fast drag floods the connection.
+    // Local thumb while dragging: echoes from the other device would pull it back, and a fast drag would flood the connection.
     var dragValue by remember { mutableStateOf<Float?>(null) }
     val throttle = remember { SendThrottle(VOLUME_SEND_INTERVAL_MS) }
     val description = stringResource(Res.string.volume)
@@ -353,7 +349,6 @@ private fun RemoteVolumeSlider(
 
 private const val VOLUME_SEND_INTERVAL_MS = 80L
 
-/** Lets one call through per [intervalMs] of monotonic time. */
 internal class SendThrottle(
     private val intervalMs: Long,
     private val nowMs: () -> Long = ::monotonicMillis,

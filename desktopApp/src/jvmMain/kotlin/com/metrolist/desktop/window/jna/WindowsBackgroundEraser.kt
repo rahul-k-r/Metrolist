@@ -24,9 +24,8 @@ import java.awt.Window
 import java.util.WeakHashMap
 
 /**
- * Fills the frame and the Skia canvas with the theme background whenever Windows erases them. Until Skia presents a
- * frame at the new size (startup, resize, DPI change), Windows shows whatever the window erased to, which is white by
- * default. Also marks the window dark so the Mica backdrop under the transparent Skia layer is not drawn light.
+ * Until Skia presents a frame at the new size (startup, resize, DPI change) Windows shows white. The dark flag keeps
+ * the Mica backdrop under the transparent Skia layer from being drawn light.
  */
 internal object WindowsBackgroundEraser {
     private const val WM_ERASEBKGND = 0x0014

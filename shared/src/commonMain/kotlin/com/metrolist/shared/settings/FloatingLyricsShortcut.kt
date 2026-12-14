@@ -1,9 +1,6 @@
 package com.metrolist.shared.settings
 
-/**
- * A modifier+key combination stored as text such as "Ctrl+Shift+L". [key] is one upper-case letter, one digit or
- * F1..F12. A combination needs Ctrl, Alt or Meta, so a plain typing key can never become a global shortcut.
- */
+// Needs Ctrl, Alt or Meta, so a plain typing key can never become a global shortcut.
 data class FloatingLyricsShortcut(
     val ctrl: Boolean,
     val alt: Boolean,
@@ -31,7 +28,6 @@ data class FloatingLyricsShortcut(
             (key.length == 1 && (key[0] in 'A'..'Z' || key[0] in '0'..'9')) ||
                 (key.length in 2..3 && key[0] == 'F' && key.drop(1).toIntOrNull() in 1..12)
 
-        /** Null when [text] is not a valid combination. */
         fun parse(text: String): FloatingLyricsShortcut? {
             val parts = text.split('+').map { it.trim() }.filter { it.isNotEmpty() }
             if (parts.isEmpty()) return null

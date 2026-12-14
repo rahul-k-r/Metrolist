@@ -422,11 +422,11 @@ class Settings(
     var floatingLyricsHideFromCapture by preference(false)
     var floatingLyricsTranslucent by preference(false)
 
-    /** Subtracted from playback position when stamping lyrics with the editor keybinds, to offset reaction time. */
+    /** Offsets reaction time when stamping with the editor keybinds. */
     var lyricsEditorStampDelayMs by preference(200)
     var floatingLyricsClickThroughShortcut by preference(FloatingLyricsShortcut.DEFAULT_TEXT)
 
-    /** "x,y,width,height" in dp of the floating lyrics window as it was left; blank until it is moved or resized. */
+    /** "x,y,width,height" in dp; blank until moved or resized. */
     var floatingLyricsBounds by preference("")
     var miniplayerHideFromCapture by preference(false)
     var miniplayerTranslucent by preference(false)
@@ -642,7 +642,6 @@ class Settings(
     var lyricsDeepLFormality by preference("default")
     var lyricsRomanizationEnabled by preference(false)
 
-    /** Sweeps words across lines that only have line-level timing, using estimated word positions. */
     var lyricsEstimatedWordSweep by preference(false)
     var lyricsRomanizeAsMain by preference(false)
     var lyricsShowOriginalLyrics by preference(LyricsShowOriginalLyricsKey, true)
@@ -669,20 +668,17 @@ class Settings(
     var skipMarkingEnabled by preference(false)
     var skipMarksJson by preference("")
 
-    /** Song ids inside marked albums/playlists, per device (each device loads them itself). */
+    /** Per device: each device loads them itself. */
     var collectionMarkMembersJson by preference("")
     var providerLyricsOffsetsJson by preference("")
 
-    /** Per-song last-change times for user-made lyrics, offsets and provider choice; drives Device Connect lyrics sync. */
     var lyricsSyncStampsJson by preference("")
     var songTempoPitchJson by preference("")
 
     val isIncognito: Boolean get() = IncognitoPolicy.isIncognito(incognitoModeEnabled, incognitoActive)
 
-    /** Global incognito, or the song itself carries an incognito mark (marks only count while the master switch is on). */
     fun isIncognitoFor(song: SongItem?): Boolean = isIncognito || (incognitoModeEnabled && song != null && IncognitoMarks.matches(song))
 
-    /** Same, for the song playing now. */
     val hidesCurrentPlayback: Boolean get() = isIncognito || IncognitoPlayback.hidesCurrent(this)
     val listenHistoryPaused: Boolean get() = pauseListenHistory || hidesCurrentPlayback
     val searchHistoryPaused: Boolean get() = pauseSearchHistory || isIncognito
@@ -1068,14 +1064,12 @@ class Settings(
     var minimizeToTrayOnClose by preference(defaultMinimizeToTrayOnClose())
     var desktopTrayToggleOnClick by preference(true)
 
-    /** When set, a tray click pauses or resumes playback instead of showing or hiding the window. */
     var desktopTrayClickPlayPause by preference(false)
     var startMinimizedToTray by preference(false)
 
     /** What choosing a playlist in the tray does: 0 starts a fresh queue, 1 plays it next, 2 adds it to the end. */
     var desktopTrayPlaylistMode by preference(0)
 
-    /** Which side panels were open in the desktop expanded player, restored the next time it opens. */
     var expandedPlayerShowQueue by preference(false)
     var expandedPlayerShowLyrics by preference(false)
 
@@ -1099,7 +1093,7 @@ class Settings(
         ).joinToString(",") { "${it.id}:${it.visible}" },
     )
 
-    /** Desktop sidebar playlist IDs without the VL prefix, one per line: the user's order, and the ones hidden. */
+    /** Playlist IDs without the VL prefix, one per line. */
     var sidebarPlaylistOrder by preference("")
     var sidebarHiddenPlaylists by preference("")
     var desktopWindowPosition by preference(DesktopWindowPositionKey, "")
@@ -1241,10 +1235,9 @@ class Settings(
 
     fun exportBackupSettings(): PortableSettings = exportSettings(backupExcludedKeys)
 
-    /** Settings that make sense on another device: no credentials, device ids, window/tray prefs or marks. */
     fun exportSyncSettings(): PortableSettings = exportSettings(syncExcludedKeys)
 
-    /** Drops excluded and unknown keys, so a peer cannot touch a setting this device never syncs. */
+    /** A peer must not be able to touch a setting this device never syncs. */
     private fun syncableOnly(snapshot: PortableSettings): PortableSettings =
         snapshot.copy(entries = snapshot.entries.filter { it.key !in syncExcludedKeys && it.key in settingTypes })
 
@@ -1254,7 +1247,6 @@ class Settings(
         importSettings(filtered, syncExcludedKeys, emptySet())
     }
 
-    /** How many values in [snapshot] would change this device's settings. */
     fun syncDifferenceCount(snapshot: PortableSettings): Int {
         val current = exportSyncSettings().entries.associateBy { it.key }
         return syncableOnly(snapshot).entries.count { current[it.key]?.value != it.value }
@@ -1597,7 +1589,7 @@ class Settings(
                     "expandedPlayerShowQueue",
                     "expandedPlayerShowLyrics",
                     "minimizeToTrayOnClose",
-                    // Window state: a synced device must never pop the floater open (or hide it) on another machine.
+                    // A synced device must never pop the floater open (or hide it) on another machine.
                     "showFloatingLyrics",
                     "floatingLyricsHideFromCapture",
                     "floatingLyricsTranslucent",
@@ -1612,7 +1604,7 @@ class Settings(
                     "skipMarksJson",
                     "lyricsSyncStampsJson",
                     "collectionMarkMembersJson",
-                    // Endpoints: a synced URL could redirect locally stored API keys/tokens to another host.
+                    // A synced URL could redirect locally stored API keys/tokens to another host.
                     "lyricsAiBaseUrl",
                     "githubNTransformConfigUrl",
                     "playerConfigRemoteSourceUrl",
@@ -1623,7 +1615,6 @@ class Settings(
                     "listenTogetherServerMetadata",
                     "discordButton1Url",
                     "discordButton2Url",
-                    // Per-device identity and platform/window state.
                     "deviceConnectDeviceName",
                     "deviceConnectDefaultDeviceId",
                     "systemInDarkTheme",
@@ -1631,7 +1622,6 @@ class Settings(
                     "waylandDefaultFrameApplied",
                     "disableWaylandScaleFix",
                     "macDefaultFrameApplied",
-                    // Histories and pending work queues.
                     "pendingScrobblesJson",
                     "corruptPendingScrobblesJson",
                     "searchHistory",

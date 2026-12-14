@@ -52,7 +52,6 @@ class DeviceConnectRemoteLateAttachTest {
                 runCurrent()
                 val session = remote.state.value.sessionId
 
-                // Target starts playing without any observation reaching the remote.
                 port.state = port.state.copy(playing = true, ready = true, positionMs = 5_000L)
                 advanceTimeBy(2_000L)
                 port.state = port.state.copy(positionMs = 7_000L)

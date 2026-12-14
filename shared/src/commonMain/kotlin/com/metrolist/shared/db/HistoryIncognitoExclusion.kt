@@ -4,16 +4,12 @@ import com.metrolist.shared.settings.BlockedArtist
 import com.metrolist.shared.settings.MarkKind
 import com.metrolist.shared.settings.MarkedItem
 
-/** Songs and artists history statistics leave out: the user's blocklist plus anything marked incognito. */
 internal class HistoryExcludedContent(
     val artists: List<BlockedArtist>,
     val songIds: Set<String>,
 )
 
-/**
- * Marked items stay out of statistics even for plays that were recorded before the mark was added.
- * Marks are inert unless incognito mode is enabled, matching every other incognito sink.
- */
+/** Marked items are excluded even for plays recorded before the mark; marks are inert unless incognito is enabled. */
 internal fun historyExcludedContent(
     blockedArtists: List<BlockedArtist>,
     blockedSongIds: Set<String>,

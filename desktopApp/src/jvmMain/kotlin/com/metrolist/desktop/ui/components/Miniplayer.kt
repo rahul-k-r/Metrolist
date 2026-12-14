@@ -145,7 +145,6 @@ private val VerticalResizeHandleHeight = 12.dp
 // Room for the synced lyric line shown when "Show lyrics on player" is on.
 private val MiniplayerLyricsLineHeight = 80.dp
 
-/** The window only grows vertically: the width is fixed and the height stays within what the queue list can use. */
 internal fun clampMiniplayerHeight(height: Dp): Dp = height.coerceIn(MiniplayerMinQueueHeight, MiniplayerMaxQueueHeight)
 
 /** Moves a window of [height] up just enough to fit above [bottom]; never above [top]. */
@@ -156,10 +155,7 @@ internal fun keepVerticallyOnScreen(
     bottom: Int,
 ): Int = y.coerceAtMost(bottom - height).coerceAtLeast(top)
 
-/**
- * Composed at application level (see Main.kt), so it opens, closes and updates while the main window is hidden in the
- * tray. Borderless, so the bottom edge carries its own vertical-only resize handle while the queue is open.
- */
+/** Composed at application level (see Main.kt) so it keeps working while the main window is hidden in the tray. */
 @Composable
 fun MiniplayerWindow() {
     if (!PlayerState.showMiniplayer) return
@@ -173,7 +169,6 @@ fun MiniplayerWindow() {
         when {
             isFocusMode -> DpSize(MiniplayerFocusSize, MiniplayerFocusSize)
 
-            // The lyric line sits above the queue, so it must not eat into the queue's height.
             queueOpen -> DpSize(MiniplayerWidth, queueHeight + lyricsLineHeight)
 
             else -> DpSize(MiniplayerWidth, MiniplayerCompactHeight + lyricsLineHeight)
@@ -189,7 +184,7 @@ fun MiniplayerWindow() {
     val isNightMode = Settings.shared.isPureBlackTheme()
     val clickThrough = PlayerState.floatingLyricsClickThrough
     val hideFromCapture = Settings.shared.miniplayerHideFromCapture
-    // Per-pixel transparency is unreliable on Linux compositors (it can consume the render loop without drawing).
+    // Per-pixel transparency is unreliable on Linux compositors; it can consume the render loop without drawing.
     val transparentWindow = !OsUtil.isLinux
     val translucent = transparentWindow && Settings.shared.miniplayerTranslucent && !isFocusMode
 
@@ -213,7 +208,6 @@ fun MiniplayerWindow() {
             LaunchedEffect(windowSize, scale) {
                 val target = DpSize(windowSize.width * scale, windowSize.height * scale)
                 windowState.size = target
-                // The window grows downward; pull it up so the queue and its resize handle stay on screen.
                 val config = frame?.graphicsConfiguration
                 if (config != null) {
                     val insets = Toolkit.getDefaultToolkit().getScreenInsets(config)
@@ -228,7 +222,7 @@ fun MiniplayerWindow() {
                     if (y != frame.y) windowState.position = WindowPosition(frame.x.dp, y.dp)
                 }
             }
-            // The main window's own copy stops running while it is hidden in the tray, which froze the accent colours.
+            // The main window's copy stops while hidden in the tray, which froze the accent colours.
             UpdateArtworkTheme()
             // This window is composed outside the main one, so the menus inside it need their own controller.
             val playbackController = remember { DesktopPlaybackController(AppState.scope) }
@@ -237,8 +231,7 @@ fun MiniplayerWindow() {
                     WindowVisibility(this@DesktopWindow, windowState) {
                         val composeFrameScope = asComposeFrameWindowScope()
                         val colorScheme = MaterialTheme.colorScheme
-                        // The drag area moves the window even for gestures a child consumed, so the queue and its resize
-                        // handle must sit outside it.
+                        // The drag area moves the window even for gestures a child consumed, so the queue and resize handle sit outside it.
                         val dragArea: @Composable (@Composable () -> Unit) -> Unit = { inner ->
                             if (OsUtil.isWindows && composeFrameScope != null) {
                                 composeFrameScope.WindowDraggableArea { inner() }
@@ -295,7 +288,6 @@ private fun MiniplayerHeader(
     visible: Boolean,
 ) {
     val tint = colorScheme.onSurfaceVariant
-    // Stays laid out and clickable; it is only invisible while the pointer is away from the window.
     val alpha by animateFloatAsState(if (visible) 1f else 0f)
     Row(
         modifier = Modifier.fillMaxWidth().height(36.dp).graphicsLayer { this.alpha = alpha },
@@ -349,7 +341,6 @@ private fun MiniplayerHeader(
     }
 }
 
-/** A bottom-edge handle that changes only the height. */
 @Composable
 private fun VerticalResizeHandle(
     onResize: (dy: Dp) -> Unit,
@@ -399,7 +390,7 @@ private fun StandardMiniplayer(
     val baseColor = if (isNightMode) Color.Black else colorScheme.surfaceContainerHigh
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
-    // The variant colour washes out over a light desktop once the card is see-through.
+    // The variant colour washes out over a light desktop once the card is translucent.
     val subtitleColor = if (translucent) colorScheme.onSurface else colorScheme.onSurfaceVariant
     Surface(
         modifier =
@@ -459,7 +450,6 @@ private fun StandardMiniplayer(
             ) {
                 dragArea {
                     Column {
-                        // While clicks pass through the buttons could not be used anyway.
                         if (!clickThrough) {
                             MiniplayerHeader(colorScheme, translucent, hideFromCapture, queueOpen, onToggleQueue, visible = hovered)
                         } else {
@@ -581,7 +571,7 @@ private fun StandardMiniplayer(
                             compact = true,
                         )
                     }
-                    // Keep the handle's height while click-through so the queue does not sit on the window edge.
+                    // Keeps the queue off the window edge while click-through.
                     if (clickThrough) {
                         Spacer(Modifier.height(VerticalResizeHandleHeight))
                     } else {
@@ -602,7 +592,7 @@ private fun FocusModeMiniplayer(
 ) {
     val isListenTogetherGuest = ListenTogetherState.isListenTogetherGuest()
     val interactionSource = remember { MutableInteractionSource() }
-    // Hover only: a click leaves the surface focused, which used to pin the controls open.
+    // Hover only: focus after a click used to pin the controls open.
     val showControls by interactionSource.collectIsHoveredAsState()
     Surface(
         modifier =

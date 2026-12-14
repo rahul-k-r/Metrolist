@@ -12,10 +12,7 @@ private const val WDA_EXCLUDEFROMCAPTURE = 0x11
 
 internal fun displayAffinityFor(hideFromCapture: Boolean): Int = if (hideFromCapture) WDA_EXCLUDEFROMCAPTURE else WDA_NONE
 
-/**
- * Hides [window] from screenshots and screen recordings. Windows only (10 2004+); a no-op elsewhere, and a logged
- * failure on older builds where the exclusion flag is unsupported.
- */
+/** Needs Windows 10 2004+; older builds log a failure. */
 internal fun setWindowHiddenFromCapture(
     window: Window,
     hidden: Boolean,

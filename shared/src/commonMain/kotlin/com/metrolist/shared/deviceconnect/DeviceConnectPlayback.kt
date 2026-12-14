@@ -32,17 +32,14 @@ enum class DcPlaybackAction {
     RESTORE_QUEUE,
     REPLACE_CURRENT,
 
-    /** Switch the target between audio and video. [DcPlaybackCommand.enabled] is the wanted mode, null toggles. */
+    /** [DcPlaybackCommand.enabled] null toggles. */
     VIDEO_MODE,
 
-    /** Set the target's sleep timer to [DcPlaybackCommand.sleepTimer], or cancel it when null. Needs [DeviceInfoPayload.supportsSleepTimer]. */
+    /** Needs [DeviceInfoPayload.supportsSleepTimer]. */
     SLEEP_TIMER,
 }
 
-/**
- * A sleep timer running on the device that plays. [remainingMs] is valid when the message is sent; devices share no
- * clock, so each side re-anchors it to its own on receipt. A stop-after-current-song timer follows the track instead.
- */
+/** Devices share no clock: [remainingMs] is valid when sent and each side re-anchors it on receipt. */
 @Serializable
 data class DcSleepTimer(
     val remainingMs: Long = 0L,
@@ -69,7 +66,6 @@ fun DcSleepTimer.toSleepTimerState(): SleepTimerState =
         finishCurrentSong = finishCurrentSong,
     )
 
-/** Equal settings, and remaining times that differ by no more than transit and polling jitter. */
 internal fun DcSleepTimer?.sameTimerAs(other: DcSleepTimer?): Boolean {
     if (this == null || other == null) return this == other
     return stopAfterCurrentSong == other.stopAfterCurrentSong && fadeOut == other.fadeOut &&
@@ -134,10 +130,7 @@ data class DcLocalPlaybackState(
     val volume: Float = 1f,
     val explicitRadioQueue: Boolean = false,
     val recommendationsLocked: Boolean = false,
-    /**
-     * Only on the wire and in a port's snapshot, where it is the device's own timer even while following; the session
-     * tracks it apart from the canonical state.
-     */
+    /** The device's own timer even while following; the session tracks it apart from the canonical state. */
     val sleepTimer: DcSleepTimer? = null,
 )
 
@@ -200,24 +193,18 @@ interface DeviceConnectPlaybackPort {
 
     suspend fun setAudioOutputEnabled(enabled: Boolean)
 
-    /** A controller asked this target to show video ([enabled] true), audio only (false), or to flip (null). */
     suspend fun setVideoMode(enabled: Boolean?) = Unit
 
-    /** Run [timer] on this device's own player, replacing any timer here; null cancels. */
     suspend fun setSleepTimer(timer: DcSleepTimer?) = Unit
 
-    /** Show the playing device's timer while following it, without acting on it; null hides it. */
+    /** Display only; the playing device runs the timer. */
     suspend fun showControllerSleepTimer(timer: DcSleepTimer?) = Unit
 
     suspend fun extendQueue(shouldCommit: () -> Boolean): DcLocalPlaybackState? = null
 
     suspend fun acknowledge(snapshot: DcPlaybackSnapshot) = Unit
 
-    /**
-     * A session was just opened around playback this device started on its own. Ports that report per-session
-     * state (desired playing, readiness) must seed it from [snapshot], or the first snapshot() after the session
-     * opens reports a paused, unready player and the target announces itself as paused.
-     */
+    /** Ports with per-session state (desired playing, readiness) must seed it from [snapshot], or the target announces itself as paused. */
     suspend fun adoptLocalSession(snapshot: DcPlaybackSnapshot) = Unit
 
     fun setExternalReportingEnabled(

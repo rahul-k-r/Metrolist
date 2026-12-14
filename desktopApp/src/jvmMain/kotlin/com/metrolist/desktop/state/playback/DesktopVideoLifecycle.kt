@@ -219,8 +219,7 @@ internal class DesktopVideoLifecycle(
         return null to null
     }
 
-    // fork: lyrics are timed to the audio track, so a music video played directly maps them with the track's
-    // markers (video to song, reversed). Without markers, the caller falls back to transcript alignment.
+    // Lyrics are timed to the audio track, so they map through the markers reversed; without markers the caller aligns by transcript.
     private suspend fun resolveVideoSongLyricsMap(song: SongItem): Pair<String?, CounterpartPositionMap?> {
         if (mvResolutionFailedForSong == song.id) return song.id to null
         val generation = status().generation
@@ -384,7 +383,7 @@ internal class DesktopVideoLifecycle(
                 ?: return false
         val playbackSong = player.currentSong.value?.takeIf { it.id == song.id } ?: return false
         val playbackInstanceId = player.currentPlaybackInstanceId
-        // fork: the resource carries the markers from its own lookup when the shared map hasn't arrived yet.
+        // The resource carries its own markers when the shared map hasn't arrived yet.
         val positionMap = mvPositionMap ?: resource.musicVideoPositionMap
         val songDurationMs = (original.resource.durationSeconds ?: song.duration)?.times(1_000L)
         val videoDurationMs = resource.durationSeconds?.times(1_000L)

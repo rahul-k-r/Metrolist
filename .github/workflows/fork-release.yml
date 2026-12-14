@@ -1,8 +1,6 @@
 name: Fork release
 
-# Releases v<upstream>+<custom> on a tag push or manual dispatch.
-# Tag pushes build the platforms whose code changed since the previous release tag. iOS is manual only: its link
-# step runs out of memory on the runner.
+# iOS is manual only: its link step runs out of memory on the runner.
 
 on:
   push:
@@ -122,7 +120,7 @@ jobs:
       upload-artifact: true
       artifact-name: release-android
       require-signing: true
-      # The collect step compares the APK's versionName with this, and gradle.properties only holds the upstream part.
+      # gradle.properties only holds the upstream part of the version.
       app-version: ${{ needs.prepare.outputs.version }}
     secrets: inherit
 
@@ -194,7 +192,7 @@ jobs:
   publish:
     name: Publish release
     needs: [prepare, android, windows, windows-manager, linux, macos, ios]
-    # iOS is optional; every platform that was selected must have succeeded (a skipped one was not selected).
+    # A skipped platform was not selected.
     if: >-
       always() && !cancelled()
       && contains(fromJSON('["success","skipped"]'), needs.android.result)
@@ -223,7 +221,7 @@ jobs:
           set -euo pipefail
           cd release-assets
           if [ "$WINDOWS" = true ]; then
-            # The Windows installer downloads this exact name; the ARM64 zip carries the version like upstream's.
+            # The Windows installer downloads this exact name.
             mv Metrolist-Desktop-Windows.zip Metrolist-Desktop-windows.zip
             mv Metrolist-Desktop-Windows-arm64.zip "metrolist-desktop-windows-arm64-${APP_VERSION}.zip"
             test -f "metrolist-installer-windows-x64-${APP_VERSION}.exe"

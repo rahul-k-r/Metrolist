@@ -701,11 +701,9 @@ internal class LyricsSyncEngine(
     }
 
     /**
-     * The retained duet group keeps ended members lit, which is right for a short line inside a longer one. A
-     * line that ended *before* a later still-running plain line, and is not enclosed by an earlier line that is
-     * still running, only pins the highlight and the scroll anchor to something nobody is singing (sources that
-     * overlap two sequential lines by a fraction of a second kept the earlier one lit for the whole later line).
-     * Background lines keep the group semantics.
+     * Ended members stay lit only when enclosed by a still-running earlier line. Otherwise a line that ended before a
+     * later plain line pins the highlight on nobody singing (sources overlapping sequential lines by a fraction of a
+     * second kept the earlier one lit for the whole later line). Background lines keep the group semantics.
      */
     private fun dropFinishedPredecessors(currentTimeMs: Long) {
         if (currentActiveIndices.size < 2) return

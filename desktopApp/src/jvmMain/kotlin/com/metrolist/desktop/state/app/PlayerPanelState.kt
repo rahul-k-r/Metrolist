@@ -17,7 +17,7 @@ internal class PlayerPanelState {
             }
         }
 
-    /** Replaces the open panels; when both are asked for but only one fits, lyrics wins. */
+    /** When both are asked for but only one fits, lyrics wins. */
     fun restore(
         queue: Boolean,
         lyrics: Boolean,

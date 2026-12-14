@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Real word-synced (enhanced LRC) lyrics that misbehaved in the player; see sweater-weather.lrc. */
+/** Real word-synced lyrics that misbehaved in the player; see sweater-weather.lrc. */
 class SweaterWeatherLyricsTest {
     private val raw =
         checkNotNull(javaClass.getResource("/lyrics/sweater-weather.lrc")) { "fixture missing" }.readText()
@@ -40,7 +40,6 @@ class SweaterWeatherLyricsTest {
 
     @Test
     fun noWordRunsFarPastItsLinesSuccessor() {
-        // A word's end is the next line's start, so a trailing word must never extend into a later line.
         lines.forEachIndexed { i, line ->
             val next = lines.getOrNull(i + 1) ?: return@forEachIndexed
             val last = line.words!!.last()
@@ -56,7 +55,6 @@ class SweaterWeatherLyricsTest {
             val a = lines[first]
             val b = lines[second]
             if (b.time < ms(a.words!!.last().endTime)) {
-                // Overlap exists in the source; the engine must keep line `first` active until its own end.
                 val engine = engine(true)
                 val t = b.time + 50
                 assertTrue(first in engine.update(t, true, true, seekGeneration = 0).activeLineIndices, "line $first at $t")
@@ -102,8 +100,7 @@ class SweaterWeatherLyricsTest {
 
     @Test
     fun aFinishedLineDoesNotStayLitWhileTheNextOverlappingLineSings() {
-        // Lines 38/39 and 48/49 overlap by <1s in the source. The earlier line used to stay active (and
-        // keep the scroll anchor) for the whole length of the later one, ~7s.
+        // Lines overlapping by <1s used to keep the earlier one active, and the scroll anchor, for the whole later line.
         val engine = engine(false)
         var t = 0L
         val checks = mapOf(125_000L to 38, 132_000L to 40, 207_000L to 48)

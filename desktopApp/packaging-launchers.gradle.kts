@@ -3,8 +3,7 @@ import org.gradle.api.tasks.bundling.Zip
 import java.io.File
 import java.nio.file.Files
 
-val appVersion = gradle.extra["appVersion"] as String // fork: see settings.gradle.kts
-
+val appVersion = gradle.extra["appVersion"] as String
 tasks.register("createAppImageLocal") {
     group = "distribution"
     description = "Creates an AppImage using local appimagetool (downloads it if missing)."

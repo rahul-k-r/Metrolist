@@ -12,11 +12,7 @@ import java.io.ByteArrayOutputStream
 private const val EMBEDDED_ARTWORK_SIZE_PX = 320
 private const val EMBEDDED_ARTWORK_MAX_BYTES = 150_000
 
-/**
- * A small JPEG of the cover for session metadata. Controllers that cannot open our content:// artwork link (the Wear OS
- * bridge never requested it) read the bytes from the metadata instead. Kept small: very large embedded artwork has
- * crashed system UI in Media3 releases.
- */
+/** For controllers that cannot open our content:// artwork link (Wear OS). Kept small: large embedded artwork has crashed system UI in Media3. */
 internal suspend fun loadEmbeddedArtwork(
     context: Context,
     url: String,

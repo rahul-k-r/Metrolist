@@ -15,10 +15,7 @@ import javax.swing.JLabel
 import javax.swing.JWindow
 import javax.swing.border.EmptyBorder
 
-/**
- * A transient message near the taskbar. The tray library has no notification API and the main window may be
- * hidden, so this is a small non-focusable window that never takes input focus from other apps.
- */
+/** The tray library has no notification API and the main window may be hidden, so this is a non-focusable window. */
 internal object TrayToast {
     private const val VISIBLE_MS = 1800L
     private val scheduler =

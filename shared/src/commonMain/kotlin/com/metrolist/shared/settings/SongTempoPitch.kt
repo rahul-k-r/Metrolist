@@ -18,10 +18,7 @@ data class SongTempoPitchValue(
     val pitch: Float,
 )
 
-/**
- * A saved value replaces the global speed/pitch while that song plays; absence means "use the global value",
- * so an explicit 1.0x still counts as an override.
- */
+/** Absence means "use the global value", so an explicit 1.0x still counts as an override. */
 object SongTempoPitch {
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = MapSerializer(String.serializer(), SongTempoPitchValue.serializer())
@@ -48,7 +45,6 @@ object SongTempoPitch {
         return if (map.isEmpty()) "" else json.encodeToString(serializer, map)
     }
 
-    /** What should play for [songId]: its saved value, else the supplied global values. */
     fun effective(
         raw: String,
         songId: String?,

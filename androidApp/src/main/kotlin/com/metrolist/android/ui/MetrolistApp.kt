@@ -880,8 +880,7 @@ fun MetrolistApp(
         // Reserve navigation space while system bars return from immersive playback.
         val navigationBarBottomPadding = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
         val density = LocalDensity.current
-        // Not keyed on the nav type: the size callbacks that feed these only re-fire when a size changes, so
-        // resetting to 0 here left the mini player's collapsed bound wrong (bar hidden) until a screen change.
+        // Not keyed on the nav type: size callbacks only re-fire on size changes, so a reset to 0 left the collapsed bound wrong.
         var navigationBarContentInset by remember { mutableStateOf(0.dp) }
         var floatingNavBarHeight by remember { mutableStateOf(0.dp) }
         val safeBottomPadding =
@@ -1378,8 +1377,7 @@ fun MetrolistApp(
                         }
                     }
 
-                    // collapse() animates to the bound as it was when launched; if the bounds resize in the same pass, the
-                    // sheet can settle dismissed with a song present, so re-check once layout has caught up.
+                    // collapse() animates to the bound as launched; a same-pass resize can leave the sheet dismissed with a song.
                     LaunchedEffect(hasMedia, miniPlayerCollapsedBound) {
                         if (!shouldShowMiniPlayer) return@LaunchedEffect
                         withFrameNanos { }

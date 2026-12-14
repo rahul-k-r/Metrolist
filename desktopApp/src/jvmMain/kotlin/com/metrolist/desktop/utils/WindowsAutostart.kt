@@ -2,7 +2,6 @@ package com.metrolist.desktop.utils
 
 import com.metrolist.shared.utils.OsUtil
 
-/** Registers the installed app under the per-user Windows Run key. Does nothing on other platforms. */
 object WindowsAutostart {
     private const val RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
     private const val VALUE_NAME = "Metrolist"

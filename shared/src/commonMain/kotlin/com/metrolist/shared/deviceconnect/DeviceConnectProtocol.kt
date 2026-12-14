@@ -31,7 +31,7 @@ object DcMessageTypes {
     const val DEVICE_INFO = "device_info"
     const val PLAYBACK = "playback"
 
-    /** App data (marks, settings). Only sent to peers that advertised [DeviceInfoPayload.supportsDataSync]. */
+    /** Only sent to peers that advertised [DeviceInfoPayload.supportsDataSync]. */
     const val DATA = "data"
     const val PING = "ping"
     const val PONG = "pong"

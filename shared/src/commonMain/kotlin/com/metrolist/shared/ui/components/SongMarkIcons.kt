@@ -16,7 +16,6 @@ import com.metrolist.shared.ui.icons.IncognitoIcon
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import org.jetbrains.compose.resources.stringResource
 
-/** Small icon for a song marked "always play incognito"; the caller decides whether it applies (see SongMarkBadges). */
 @Composable
 fun IncognitoMarkIcon(
     modifier: Modifier = Modifier,
@@ -31,7 +30,6 @@ fun IncognitoMarkIcon(
     )
 }
 
-/** Small icon for a song that automatic queues leave out. */
 @Composable
 fun SkipMarkIcon(
     modifier: Modifier = Modifier,

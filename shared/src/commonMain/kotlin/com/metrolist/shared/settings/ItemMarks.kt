@@ -14,13 +14,9 @@ import kotlinx.serialization.json.Json
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 
-/** ALBUM and PLAYLIST marks cover the songs inside them, via [CollectionMarkMembers]. */
 enum class MarkKind { SONG, ARTIST, ALBUM, PLAYLIST }
 
-/**
- * [updatedAt] and [removed] let two devices merge their marks: the newest change to an item wins, and an
- * unmark is kept as a tombstone so a device that still has the mark cannot bring it back.
- */
+/** An unmark stays as a [removed] tombstone so a device still holding the mark cannot bring it back. */
 @Serializable
 data class MarkedItem(
     val kind: MarkKind,
@@ -35,11 +31,7 @@ internal const val MAX_REMOTE_MARKS = 5000
 private const val MAX_FUTURE_SKEW_MS = 5L * 60 * 1000
 private const val MAX_MARK_FIELD_LENGTH = 2048
 
-/**
- * Newest change per item wins. A tie keeps the tombstone, so both devices converge on the same entry.
- * Remote entries are untrusted: blank ids, oversized fields and extra entries are dropped, and a timestamp
- * far past [now] is clamped so a peer cannot pin an item forever.
- */
+/** A tie keeps the tombstone so devices converge. Remote entries are untrusted: bounded, and future timestamps clamped. */
 fun mergeMarks(
     local: List<MarkedItem>,
     remote: List<MarkedItem>,
@@ -89,7 +81,6 @@ open class MarkRegistry(
 
     private val _version = MutableStateFlow(0)
 
-    /** Bumps whenever the marks change, so anything derived from them (like statistics) can refresh. */
     val version: StateFlow<Int> = _version.asStateFlow()
 
     // Reentrant, and common to every target (@Synchronized is JVM-only and breaks the iOS build).
@@ -110,10 +101,8 @@ open class MarkRegistry(
 
     fun items(): List<MarkedItem> = parsed().items
 
-    /** Everything that is synced, including tombstones. */
     fun entries(): List<MarkedItem> = parsed().all
 
-    /** Folds another device's entries in; returns true when anything here changed. */
     fun mergeFrom(remote: List<MarkedItem>): Boolean =
         synchronized(lock) {
             val current = entries()
@@ -138,13 +127,8 @@ open class MarkRegistry(
             }
     }
 
-    /**
-     * A song matches by its own id, by any credited artist where this registry marks artists, and by membership of a
-     * marked album or playlist (as last loaded on this device).
-     */
     fun matches(song: SongItem): Boolean = matches(song.id, song.artists.map { it.id })
 
-    /** Same as [matches] for callers that only carry ids, such as queue rows. */
     fun matches(
         songId: String,
         artistIds: Collection<String?>,
@@ -159,7 +143,6 @@ open class MarkRegistry(
         return store.contains(keys, songId)
     }
 
-    /** Song ids inside this registry's marked albums and playlists, as last loaded. */
     fun collectionSongIds(): Set<String> {
         val store = members ?: return emptySet()
         val parsed = parsed()
@@ -205,7 +188,7 @@ open class MarkRegistry(
     }
 }
 
-/** Songs and artists whose plays are hidden from history, scrobbles and YouTube. Inert unless incognito mode is enabled. */
+/** Inert unless incognito mode is enabled. */
 object IncognitoMarks : MarkRegistry(
     read = { Settings.shared.incognitoMarksJson },
     write = { Settings.shared.incognitoMarksJson = it },
@@ -213,7 +196,7 @@ object IncognitoMarks : MarkRegistry(
     members = CollectionMarkMembers,
 )
 
-/** Songs that queues built by the app leave out; adding a song to the queue by hand still includes it. */
+/** Adding a marked song to the queue by hand still includes it. */
 object SkipMarks : MarkRegistry(
     read = { Settings.shared.skipMarksJson },
     write = { Settings.shared.skipMarksJson = it },
@@ -225,7 +208,6 @@ object SkipMarks : MarkRegistry(
         val startIndex: Int,
     )
 
-    /** Drops marked songs from a queue the app is building, keeping the song the user explicitly chose to start from. */
     fun filterForQueue(
         songs: List<SongItem>,
         startIndex: Int = -1,
@@ -239,11 +221,7 @@ object SkipMarks : MarkRegistry(
     }
 }
 
-/**
- * What a row should show for a song's marks. Reads the settings state, so a composable calling it redraws when marks
- * or the feature switches change. A skip mark is never shown for a queued song: queues leave marked songs out, so
- * anything still in one was added by hand and will play.
- */
+/** Reads settings state so composables redraw. No skip mark is shown for queued songs: they were added by hand and will play. */
 object SongMarkBadges {
     fun incognito(
         songId: String,
@@ -255,7 +233,6 @@ object SongMarkBadges {
     fun skipped(song: SongItem): Boolean = Settings.shared.skipMarkingEnabled && SkipMarks.matches(song)
 }
 
-/** The song playing right now, so sinks that only know "is history paused" can honour per-song marks. */
 object IncognitoPlayback {
     private var song by mutableStateOf<SongItem?>(null)
 

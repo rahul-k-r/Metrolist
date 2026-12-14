@@ -60,14 +60,14 @@ open class SleepTimerController(
     private val _state = MutableStateFlow(SleepTimerState())
     val state: StateFlow<SleepTimerState> = _state.asStateFlow()
 
-    /** The shown timer runs on another device: it is counted down here but never pauses or fades this player. */
+    /** The shown timer runs on another device, so it never pauses or fades this player. */
     var isMirroring = false
         private set
 
     val isStopAfterCurrentSong: Boolean
         get() = _state.value.stopAfterCurrentSong && !isMirroring
 
-    /** [state] with a current remaining time: unobserved, [state] only refreshes it at fade boundaries. */
+    /** Unobserved, [state] only refreshes the remaining time at fade boundaries. */
     fun currentState(): SleepTimerState {
         val state = _state.value
         val deadline = deadlineMs ?: return state
@@ -98,7 +98,6 @@ open class SleepTimerController(
             }
     }
 
-    /** Shows [remote], a timer running on the device that plays, in place of any timer here; null hides it. */
     fun mirror(remote: SleepTimerState?) {
         cancel(notify = false)
         if (remote == null || !remote.isActive) return

@@ -60,8 +60,7 @@ jobs:
           cache-dependency-path: manager-source/go.sum
 
       - name: Teach the manager the fork's +MAJOR.MINOR.PATCH build part
-        # The pinned manager only accepts MAJOR.MINOR.PATCH[-aN]. Fork versions are <upstream>+<custom>, so accept the
-        # build part and order releases that share an upstream version by it. Each edit must match exactly once.
+        # The pinned manager only accepts MAJOR.MINOR.PATCH[-aN]; fork versions add a +build part that orders same-upstream releases.
         shell: pwsh
         run: |
           $path = "manager-source/internal/version/version.go"

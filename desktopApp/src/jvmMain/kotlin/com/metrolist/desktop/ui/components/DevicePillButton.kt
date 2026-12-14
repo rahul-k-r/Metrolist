@@ -41,7 +41,6 @@ import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import org.jetbrains.compose.resources.stringResource
 
-/** Opens the device panel; becomes a pill naming the target while audio plays on another device. */
 @Composable
 fun DevicePillButton(modifier: Modifier = Modifier) {
     val castState by PlayerState.castManager.state.collectAsState()

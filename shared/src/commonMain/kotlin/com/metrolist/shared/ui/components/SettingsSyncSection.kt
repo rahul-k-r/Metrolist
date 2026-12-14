@@ -43,10 +43,6 @@ import com.metrolist.shared.generated.resources.sync_settings_sent
 import com.metrolist.shared.generated.resources.sync_settings_title
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * One-time settings sync with a connected device: send this device's settings, or fetch the other's.
- * With several connected devices the user picks which one first.
- */
 @Composable
 internal fun SettingsSyncSection(
     dataSync: DeviceConnectDataSync,

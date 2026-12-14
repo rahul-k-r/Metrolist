@@ -16,7 +16,7 @@ import com.metrolist.shared.state.AlbumLikeToggleAlreadyInProgressException
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import kotlinx.coroutines.CancellationException
 
-/** The songs inside a marked album or playlist, or null for a mark this loader cannot resolve (built-in lists, other kinds). */
+/** Null for a mark this loader cannot resolve (built-in lists, other kinds). */
 suspend fun loadMarkedItemSongs(mark: MarkedItem): List<SongItem>? =
     when (mark.kind) {
         MarkKind.ALBUM -> loadMediaItemSongs(AlbumItem(mark.id, mark.title, mark.thumbnail, emptyList()))

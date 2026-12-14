@@ -147,8 +147,7 @@ class MlxLyricsTest {
 
     @Test
     fun positionMapSplicesLyricsOntoTheVideoTimeline() {
-        // Song to video: the video cuts song 20-40 s, but YouTube marks the next section 3 s late, leaving video
-        // 20-23 s unmarked; the 40-60 s chorus then plays again at video 50 s.
+        // The video cuts song 20-40 s, the next section is marked 3 s late, and the 40-60 s chorus replays at video 50 s.
         val songToVideo =
             CounterpartPositionMap(
                 listOf(
@@ -173,14 +172,12 @@ class MlxLyricsTest {
 
         val retimed = MusicVideoLyricsRetimer.retimeLyricsWithPositionMap(doc, songToVideo)
 
-        // Lines deep in a cut are dropped; ones the late marker missed fill the unmarked video before it; the
-        // repeated chorus shows at both plays, its words moving with it.
         assertEquals(listOf(5_000L, 21_000L, 28_000L, 44_000L, 48_000L, 55_000L, 71_000L), retimed.lines.map { it.time })
         val choruses = retimed.lines.filter { it.text == "chorus" }
         assertEquals(listOf(28.0, 55.0), choruses.map { it.words!!.single().startTime })
         assertEquals(listOf(29_000L, 56_000L), choruses.map { it.endTime })
 
-        // The video opens with the song's final chorus; mapping back must find it, not stop at the first segment.
+        // The video opens with the song's final chorus.
         val chorusFirst =
             CounterpartPositionMap(
                 listOf(
@@ -203,19 +200,19 @@ class MlxLyricsTest {
                 CounterpartPositionMap(segments.map { (source, target, duration) -> CounterpartSegment(source, target, duration) }),
             ).lines
 
-        // A repeated section marked 2 s late still opens with its first line, although the first play covers it.
+        // A repeated section marked 2 s late.
         val repeat = listOf(Triple(0L, 0L, 20_000L), Triple(40_000L, 23_000L, 20_000L), Triple(42_000L, 52_000L, 18_000L))
         assertEquals(listOf(24_000L, 51_000L), retime(repeat, LyricsEntry(time = 41_000L, text = "opener")).map { it.time })
 
-        // An unmarked stretch both timelines cross together plays straight through, so none of it is dropped.
+        // An unmarked stretch both timelines cross together.
         val straight = listOf(Triple(0L, 0L, 60_000L), Triple(72_000L, 72_000L, 108_000L))
         assertEquals(listOf(66_000L), retime(straight, LyricsEntry(time = 66_000L, text = "mid gap")).map { it.time })
 
-        // A line running into a cut ends where the video moves on.
+        // A line running into a cut.
         val cut = listOf(Triple(0L, 0L, 20_000L), Triple(40_000L, 20_000L, 20_000L))
         assertEquals(listOf(20_000L), retime(cut, LyricsEntry(time = 18_000L, text = "end", endTime = 22_000L)).map { it.endTime })
 
-        // When no line lands on the video, lines are still mapped instead of keeping song timing.
+        // No line lands on the video.
         val elsewhere = listOf(Triple(60_000L, 0L, 120_000L))
         assertEquals(listOf(0L), retime(elsewhere, LyricsEntry(time = 10_000L, text = "intro")).map { it.time })
     }

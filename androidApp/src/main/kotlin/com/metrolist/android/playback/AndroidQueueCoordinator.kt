@@ -1241,7 +1241,7 @@ internal class AndroidQueueCoordinator(
         if (transitions.consumeCrossfadeCompletion(completedPlaybackInstanceId) || transitions.isCrossfading) return
         if (completedPlaybackInstanceId != null && completedPlaybackInstanceId != player.currentPlaybackInstanceId) return
         if (AndroidDeviceConnect.manager.remote.isActive) {
-            // A target hands off to its preloaded next track itself; MusicService reports the change to the session.
+            // MusicService reports a target's own handoff to the session.
             if (completedPlaybackInstanceId != null && AndroidDeviceConnect.manager.remote.allowsLocalTransitions &&
                 transitions.consumePreloadedNext(completedPlaybackInstanceId)
             ) {

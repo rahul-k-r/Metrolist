@@ -10,7 +10,6 @@ class EstimatedSweepAlignmentTest {
     private fun check(line: String) {
         val words = LyricsEntry(10_000, line).withEstimatedWords(endMs = 14_000).words!!
         val aligned = alignSyllablesForFormatting(words, line)
-        // Each estimated word lands on its own, ordered span of the displayed text.
         aligned.forEach { assertEquals(it.syllable.text, line.substring(it.startOffset, it.endOffset)) }
         assertTrue(aligned.zipWithNext().all { (a, b) -> a.endOffset <= b.startOffset })
         val grouped = reconstructWords(aligned, line)

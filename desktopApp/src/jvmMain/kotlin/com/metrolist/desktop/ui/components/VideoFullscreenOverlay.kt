@@ -299,7 +299,7 @@ private fun VideoPlayerArea(
     val topControlsInteractionSource = remember { MutableInteractionSource() }
     val isTopControlsHovered by topControlsInteractionSource.collectIsHoveredAsState()
 
-    // Hidden while the caption box is dragged, so it shows where it sits once the controls are out of the way.
+    // Controls hide during a drag so the box's placement is visible.
     var isDraggingCaption by remember { mutableStateOf(false) }
     var bottomControlsHeightPx by remember { mutableIntStateOf(0) }
     val areControlsVisible =
@@ -381,8 +381,7 @@ private fun VideoPlayerArea(
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val pointer = event.changes.firstOrNull()?.position
-                            // fork: Compose sends a Move whenever the layout under a still cursor changes (lyrics,
-                            // seekbar, captions), which kept the controls and cursor up forever; only real motion counts.
+                            // fork: Compose sends a Move when the layout under a still cursor changes, which kept the controls up forever.
                             val moved = pointer != lastPointer
                             lastPointer = pointer
                             when (event.type) {
@@ -446,8 +445,6 @@ private fun VideoPlayerArea(
                         isBuffering = castStatus.second,
                         finalLineDurationMs = LyricsUtils.FINAL_DYNAMIC_LINE_DURATION_MS,
                     )
-                // While the controls show, the box rises just clear of their clickable part (below the top fade)
-                // and returns to where it was put when they hide.
                 val controlsClearance =
                     with(LocalDensity.current) { bottomControlsHeightPx.toDp() } - VideoControlsFadeHeight + 8.dp
                 val animatedReservedBottom by animateDpAsState(
@@ -463,7 +460,7 @@ private fun VideoPlayerArea(
                     reservedBottom = animatedReservedBottom.coerceAtLeast(0.dp),
                     onGestureActiveChange = { active ->
                         isDraggingCaption = active
-                        // Keep the controls down after the drop, so the placement shows until the pointer moves.
+                        // Keep controls down after the drop so the placement shows until the pointer moves.
                         if (!active) isControlsVisible = false
                     },
                 )
@@ -587,10 +584,9 @@ private fun VideoPlayerArea(
     }
 }
 
-// The bottom controls' gradient above their clickable area.
 private val VideoControlsFadeHeight = 48.dp
 
-// Disabled controls don't consume taps, so without this they would count as empty space and close the video.
+// Disabled controls don't consume taps and would count as empty space, closing the video.
 private fun Modifier.swallowTaps(): Modifier = pointerInput(Unit) { detectTapGestures {} }
 
 @Composable
@@ -641,10 +637,8 @@ private fun FullscreenVideoControls(
                         ),
                     ),
                 ).padding(top = VideoControlsFadeHeight)
-                // fork: hover only below the fade; a pointer handler over the transparent fade made it hit-testable
-                // and stole presses from the caption box sitting there.
+                // fork: a pointer handler over the transparent fade stole presses from the caption box.
                 .hoverable(hoverInteractionSource)
-                // Below the fade, a tap no control consumed (between or around them) leaves the video view.
                 .pointerInput(Unit) { detectTapGestures { currentOnEmptySpaceClick() } },
     ) {
         val controlsWidth = maxWidth
@@ -958,7 +952,6 @@ private fun FullscreenVideoControls(
                             onUserInteract()
                             PlayerState.setVolumeLevel(it)
                         },
-                        // fork: the floating miniplayer has no video, so hand the video to the in-app mini viewer.
                         onMiniplayerClick = {
                             if (PlayerState.isFullscreen || UiState.isNativeFullscreen) toggleWindowFullscreen()
                             UiState.showVideoViewer = true

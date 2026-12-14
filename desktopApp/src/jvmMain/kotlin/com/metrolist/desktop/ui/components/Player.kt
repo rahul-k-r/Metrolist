@@ -574,7 +574,6 @@ fun StandardBottomPlayer(
                 .fillMaxWidth()
                 .cursorContextMenu(playerMenu)
                 .background(colorScheme.surfaceContainer)
-                // Controls and text consume their own clicks; anything else opens the expanded player.
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },

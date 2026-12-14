@@ -21,9 +21,7 @@ class ReleaseVersionTest {
         versions.zipWithNext().forEach { (older, newer) ->
             assertTrue(requireNotNull(ReleaseVersion.parse(newer)) > requireNotNull(ReleaseVersion.parse(older)), "$newer > $older")
         }
-        // A later upstream release beats any custom number on an earlier one.
         assertTrue(requireNotNull(ReleaseVersion.parse("14.0.1+0.1.0")) > requireNotNull(ReleaseVersion.parse("14.0.0+9.9.9")))
-        // A prerelease is still below its release regardless of build metadata.
         assertTrue(requireNotNull(ReleaseVersion.parse("14.0.0-rc1+0.5.0")) < requireNotNull(ReleaseVersion.parse("14.0.0+0.1.0")))
     }
 }

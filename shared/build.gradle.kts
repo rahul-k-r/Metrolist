@@ -272,7 +272,7 @@ tasks.matching { it.name == "lintAnalyzeAndroidHostTest" || it.name == "generate
     dependsOn(generateRoomMigrationTestSchemas, generateOpusTestFixture)
 }
 
-val appVersion = gradle.extra["appVersion"] as String // fork: see settings.gradle.kts
+val appVersion = gradle.extra["appVersion"] as String
 val innerTubeXVersion = providers.gradleProperty("innerTubeXVersion").get()
 val bundledLanguageParser =
     DocumentBuilderFactory

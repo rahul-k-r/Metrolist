@@ -267,8 +267,7 @@ fun rememberCaptionLyricsPositionState(
         LyricsAnimationStyle.fromString(Settings.shared.lyricsAnimationStyle) != LyricsAnimationStyle.NONE &&
             remember(lyrics, Settings.shared.isLyricsRomanizationActive, Settings.shared.lyricsEstimatedWordSweep) {
                 lyrics.any { it.hasAnimatedWordTiming(Settings.shared.isLyricsRomanizationActive) } ||
-                    // fork: an estimated sweep needs the smooth clock too; the line-deadline clock jumps from line
-                    // start to line end, which played the finish animation and froze the sweep.
+                    // The line-deadline clock jumps from line start to line end, which froze an estimated sweep.
                     (Settings.shared.lyricsEstimatedWordSweep && lyrics.canEstimateWordSweep())
             }
     if (hasAnimatedWords) {

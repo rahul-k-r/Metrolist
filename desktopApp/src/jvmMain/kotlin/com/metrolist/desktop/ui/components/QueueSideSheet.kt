@@ -73,7 +73,7 @@ internal fun DesktopQueueContent(
     colorScheme: ColorScheme = MaterialTheme.colorScheme,
     modifier: Modifier = Modifier,
     containerAlpha: Float = 1f,
-    // The miniplayer carries shuffle and repeat on its playback row, so the queue drops its floating pill.
+    // The miniplayer carries shuffle and repeat itself.
     compact: Boolean = false,
 ) {
     val queueState by PlayerState.queue.state.collectAsState()

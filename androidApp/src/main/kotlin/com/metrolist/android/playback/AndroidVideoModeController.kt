@@ -250,7 +250,6 @@ internal class AndroidVideoModeController(
 
     fun setVideoMode(wantVideo: Boolean) {
         if (AndroidDeviceConnect.manager.remote.isFollowing) {
-            // The Song/Video switcher asks for an explicit mode; the playing device applies it.
             AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.VIDEO_MODE, enabled = wantVideo))
             return
         }
@@ -478,8 +477,7 @@ internal class AndroidVideoModeController(
                     fun targetPositionFor(sourcePositionMs: Long): Long {
                         val mappedPositionMs = transitionPositionMap?.mapPosition(sourcePositionMs) ?: sourcePositionMs
                         return if (wantVideo) {
-                            // fork: past the last marker the map keeps its offset, which can overshoot the video's end
-                            // and skip the track; stop a second short of it.
+                            // fork: past the last marker the map keeps its offset and can overshoot the video's end, skipping the track.
                             val videoDurationMs = (resource.durationSeconds ?: playbackSong.duration)?.times(1000L)?.takeIf { it > 1_000L }
                             mappedPositionMs.coerceIn(0L, videoDurationMs?.minus(1_000L) ?: Long.MAX_VALUE)
                         } else {

@@ -89,14 +89,13 @@ configurations.matching { it.name.startsWith("jvm") }.configureEach {
 }
 
 group = "com.metrolist"
-val appVersion = gradle.extra["appVersion"] as String // fork: see settings.gradle.kts
+val appVersion = gradle.extra["appVersion"] as String
 version = appVersion
 
 val desktopMemoryJvmArgs =
     listOf(
         "-XX:MaxDirectMemorySize=128m",
-        // Threads that touched ffmpeg must never exit (its TLS exit hook corrupts the heap). This has to be set before
-        // any coroutine runs, so it is a JVM flag; setting it in main() proved too late (a worker still exited, crash 15:42).
+        // Threads that touched ffmpeg must never exit (its TLS exit hook corrupts the heap); setting this in main() was too late.
         "-Dkotlinx.coroutines.scheduler.keep.alive.sec=2147483647",
         "-Xms32m",
         "-Xmx384m",
@@ -628,8 +627,7 @@ tasks.withType<JavaExec>().configureEach {
     }
 }
 
-// `run` gets its own data, config, state and cache roots, so a dev instance runs beside an installed release: the
-// single-instance lock and the database both live under these roots. Use -PdevProfile=<name> for several at once.
+// Separate roots let a dev instance run beside an installed release (single-instance lock, database). -PdevProfile=<name> for several.
 tasks.withType<JavaExec>().matching { it.name == "run" }.configureEach {
     val profile = providers.gradleProperty("devProfile").orElse("dev").get()
     val root =
@@ -642,7 +640,7 @@ tasks.withType<JavaExec>().matching { it.name == "run" }.configureEach {
     environment("XDG_STATE_HOME", File(root, "state").absolutePath)
     environment("XDG_CACHE_HOME", File(root, "cache").absolutePath)
     environment("LOCALAPPDATA", File(root, "localappdata").absolutePath)
-    // JavaCPP's per-user cache is shared with any running release, which keeps the FFmpeg DLLs locked.
+    // The shared per-user cache would keep a running release's FFmpeg DLLs locked.
     jvmArgs("-Dorg.bytedeco.javacpp.cachedir=${File(root, "javacpp-cache").absolutePath}")
 }
 
@@ -862,7 +860,6 @@ compose.desktop {
                     jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
                 }
 
-                // fork: the window procedure refreshes a stale graphics configuration through the window peer.
                 "win" -> {
                     jvmArgs += "--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED"
                 }

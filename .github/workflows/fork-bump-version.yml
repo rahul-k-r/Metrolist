@@ -1,7 +1,5 @@
 name: Fork bump version
 
-# Changes only the fork-owned custom part of the version (fork/custom-version.txt). The upstream part is never touched.
-
 on:
   workflow_dispatch:
     inputs:

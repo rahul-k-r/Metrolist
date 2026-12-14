@@ -164,7 +164,6 @@ class LyricsEditor(
         edit(rows.joinToString("\n"), current.selectionStart, current.selectionEnd)
     }
 
-    /** Inserts a `<mm:ss.xx>` word marker at the cursor; only valid inside a timestamped row. */
     fun wordTimestamp(positionMs: Long): Boolean {
         if (current.text.isEmpty()) return false
         val start = minOf(current.selectionStart, current.selectionEnd).coerceIn(0, current.text.length)
@@ -328,7 +327,6 @@ private data class EditorRow(
 private val agentTag = Regex("""^\{([A-Za-z0-9_]{1,16})\}""")
 private const val BG_OPEN = "[bg:"
 
-/** Index of an unescaped trailing `[bg:` opener whose block runs to the end of [content], or -1. */
 private fun backgroundStart(content: String): Int {
     if (!content.endsWith("]")) return -1
     var index = content.lastIndexOf(BG_OPEN)
@@ -341,7 +339,6 @@ private fun backgroundStart(content: String): Int {
     return -1
 }
 
-/** True when inserting at [offset] in [row] would cut an escape, the leading agent tag, or an existing `<time>` marker. */
 private fun splitsMarkup(
     row: String,
     offset: Int,

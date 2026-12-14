@@ -53,11 +53,7 @@ private val shortcutKeys: Map<Key, String> =
             .forEachIndexed { index, key -> put(key, "F${index + 1}") }
     }
 
-/**
- * A settings row laid out like the built-in ones (title, description, current value on the right). Clicking it records
- * the next valid combination; Esc or clicking away cancels. The settings screen draws custom rows bare, so the row's
- * text is drawn here.
- */
+// The settings screen draws custom rows bare, so the row's text is drawn here.
 @Composable
 internal fun FloatingLyricsShortcutEditor(
     title: String,
@@ -84,7 +80,6 @@ internal fun FloatingLyricsShortcutEditor(
                     recording = false
                     return@onPreviewKeyEvent true
                 }
-                // Modifier-only presses are not an answer yet.
                 val name = shortcutKeys[event.key] ?: return@onPreviewKeyEvent true
                 val candidate =
                     FloatingLyricsShortcut(

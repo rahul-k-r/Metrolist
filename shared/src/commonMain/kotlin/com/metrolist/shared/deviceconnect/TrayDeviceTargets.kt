@@ -3,7 +3,7 @@ package com.metrolist.shared.deviceconnect
 import com.metrolist.shared.deviceconnect.DeviceConnectManager.PeerDevice
 import com.metrolist.shared.deviceconnect.DeviceConnectManager.PeerState
 
-/** One device playback can be moved to. [name] is blank for this device, so the caller can label it. */
+/** [name] is blank for this device, so the caller can label it. */
 data class DeviceTarget(
     val id: String,
     val name: String,
@@ -11,10 +11,7 @@ data class DeviceTarget(
     val isCurrent: Boolean,
 )
 
-/**
- * This device plus every connected peer (by name), marking where audio plays now. Empty when no peer is
- * connected, so the tray shows nothing to switch to.
- */
+/** Empty when no peer is connected, so the tray shows nothing to switch to. */
 fun deviceTargets(
     localDeviceId: String,
     sessionActive: Boolean,

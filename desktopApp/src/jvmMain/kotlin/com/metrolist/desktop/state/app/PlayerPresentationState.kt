@@ -8,7 +8,6 @@ internal class PlayerPresentationState {
     var isExpanded by mutableStateOf(false)
         private set
 
-    /** Expanded player shown inside the main pane, keeping the sidebar and queue visible. */
     var isPaneExpanded by mutableStateOf(false)
         private set
     var isFullscreen by mutableStateOf(false)

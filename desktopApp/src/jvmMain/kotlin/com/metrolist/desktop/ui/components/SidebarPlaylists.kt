@@ -58,7 +58,6 @@ import org.jetbrains.compose.resources.stringResource
 
 private val UserPlaylist.sidebarKey: String get() = id.removePrefix("VL")
 
-/** Playlists the user has not placed (new ones) keep their library order after the placed ones. */
 internal fun orderSidebarPlaylists(
     playlists: List<UserPlaylist>,
     savedOrder: List<String>,
@@ -67,10 +66,6 @@ internal fun orderSidebarPlaylists(
     return playlists.sortedBy { rank[it.sidebarKey] ?: Int.MAX_VALUE }
 }
 
-/**
- * The signed-in user's playlists under the navigation items: art plus name when the sidebar is expanded,
- * art only when it is collapsed. Right-click opens the same menu as the Library page.
- */
 @Composable
 fun SidebarPlaylists(isExpanded: Boolean) {
     val hidden = LibraryState.sidebarHiddenPlaylists
@@ -101,7 +96,6 @@ fun SidebarPlaylists(isExpanded: Boolean) {
     PopupContent(playlistToDelete) { PlaylistDeleteDialog(it) { playlistToDelete = null } }
 }
 
-/** The sidebar editor's playlist section: every playlist, with a drag handle and a checkbox for showing it. */
 @Composable
 fun sidebarPlaylistEditSection(): NavigationEditSection? {
     val playlists = orderSidebarPlaylists(LibraryContentState.userPlaylists, LibraryState.sidebarPlaylistOrder)
@@ -176,7 +170,7 @@ private fun SidebarPlaylistEntry(
         }
     }
     if (contextMenu.expanded) {
-        // Resolved when the menu opens: the item carries the edit rights the sidebar entry does not.
+        // The item carries the edit rights the sidebar entry lacks.
         val item = remember(playlist.id) { LibraryContentState.playlistItemFor(playlist) }
         PlaylistContextMenu(
             playlist = item,
@@ -190,7 +184,6 @@ private fun SidebarPlaylistEntry(
     }
 }
 
-// Mirrors the navigation items' edit row so both lists read as one editor.
 @Composable
 private fun EditingSidebarPlaylistEntry(
     playlist: UserPlaylist,

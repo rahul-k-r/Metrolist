@@ -6,17 +6,13 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
 
-/**
- * What Device Connect carries for one song: the user's own lyrics, offsets and an explicit provider pick.
- * Fetched lyrics are not synced; a pick carries its text so the other device needs no refetch.
- */
+/** Fetched lyrics are not synced; a provider pick carries its text so the other device needs no refetch. */
 @Serializable
 data class LyricsSyncItem(
     val songId: String,
     val updatedAt: Long,
     val userLyrics: String? = null,
     val offsetMs: Int = 0,
-    /** Per-provider offsets for this song, keyed by provider name. */
     val providerOffsets: Map<String, Int> = emptyMap(),
     val provider: String? = null,
     val providerLyrics: String? = null,
@@ -26,10 +22,7 @@ internal const val MAX_LYRICS_SYNC_SONGS = 5000
 private const val MAX_FUTURE_SKEW_MS = 5L * 60 * 1000
 private const val MAX_ID_LENGTH = 2048
 
-/**
- * Whether a remote change should replace the local one. Ties keep local. A stamp far in the future is
- * rejected rather than clamped, or a peer could pin a song's lyrics by resending it forever.
- */
+/** A far-future stamp is rejected rather than clamped, or a peer could pin a song's lyrics by resending it forever. */
 internal fun shouldApplyRemoteLyrics(
     local: Long,
     remote: Long,
@@ -57,10 +50,9 @@ class LyricsSyncStamps(
 
     fun stamp(songId: String): Long = all()[songId] ?: 0L
 
-    /** Records a local change to [songId]. */
     fun touch(songId: String) = set(songId, now())
 
-    /** Records a change that arrived from another device, keeping its time so both sides converge. */
+    /** Keeps the remote time so both sides converge. */
     fun accept(
         songId: String,
         remoteUpdatedAt: Long,

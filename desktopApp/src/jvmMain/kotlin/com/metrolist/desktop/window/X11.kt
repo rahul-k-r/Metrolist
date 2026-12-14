@@ -13,8 +13,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
-// Xlib/XShape bindings for Linux (X11 or XWayland). Window, KeySym and XID are `unsigned long`, which is 64-bit on the
-// 64-bit Linux targets this ships for, so they bind to Kotlin Long. Loaded lazily, only ever touched on Linux.
+// Window, KeySym and XID are `unsigned long`, 64-bit on the Linux targets this ships for, so they bind to Long.
 internal interface X11Lib : Library {
     fun XOpenDisplay(name: String?): Pointer?
 
@@ -68,7 +67,6 @@ internal interface X11Lib : Library {
 
     fun XSetErrorHandler(handler: Callback): Pointer?
 
-    /** Reinstalls a handler returned earlier (null restores Xlib's default). */
     fun XSetErrorHandler(handler: Pointer?): Pointer?
 }
 
@@ -117,27 +115,23 @@ private const val SHAPE_INPUT = 2
 private const val SHAPE_SET = 0
 private const val UNSORTED = 0
 
-// Byte offsets into the LP64 XEvent / XKeyEvent / XErrorEvent structs.
+// Byte offsets in the LP64 struct layouts.
 private const val XKEY_EVENT_KEYCODE_OFFSET = 84L
 private const val XERROR_EVENT_ERROR_CODE_OFFSET = 32L
 private const val XERROR_EVENT_REQUEST_CODE_OFFSET = 33L
 private const val X_EVENT_BYTES = 192L
 
-/** The X11 modifier mask for [shortcut]; Super (Mod4) stands in for Meta. */
+/** Super (Mod4) stands in for Meta. */
 internal fun x11Modifiers(shortcut: FloatingLyricsShortcut): Int =
     (if (shortcut.ctrl) CONTROL_MASK else 0) or
         (if (shortcut.alt) MOD1_MASK else 0) or
         (if (shortcut.shift) SHIFT_MASK else 0) or
         (if (shortcut.meta) MOD4_MASK else 0)
 
-/**
- * X delivers a grab only for the exact modifier state, so NumLock (Mod2) and CapsLock (Lock) would silently disable
- * the hotkey. The same grab is therefore repeated for every combination of those two.
- */
+/** X delivers a grab only for the exact modifier state, so NumLock or CapsLock would silently disable the hotkey. */
 internal fun x11GrabVariants(modifiers: Int): List<Int> =
     listOf(0, LOCK_MASK, MOD2_MASK, LOCK_MASK or MOD2_MASK).map { modifiers or it }
 
-/** The keysym name XStringToKeysym resolves for [key]: lowercase letters, digits and F1..F12 as is. */
 internal fun x11KeysymName(key: String): String? =
     when {
         key.length == 1 && key[0] in 'A'..'Z' -> key.lowercase()
@@ -149,7 +143,6 @@ internal fun x11KeysymName(key: String): String? =
 private val x11: X11Lib by lazy { Native.load("X11", X11Lib::class.java) }
 private val xext: XextLib by lazy { Native.load("Xext", XextLib::class.java) }
 
-/** Linux implementation of [registerGlobalHotkey]: `XGrabKey` on the root window, polled on its own display connection. */
 internal fun registerX11Hotkey(
     shortcut: FloatingLyricsShortcut,
     onPressed: () -> Unit,
@@ -222,7 +215,6 @@ internal fun registerX11Hotkey(
     return GlobalHotkey { running.set(false) }
 }
 
-/** Lets pointer input fall through [window] on X11/XWayland by giving it an empty input shape. */
 internal fun setX11ClickThrough(
     window: Window,
     enabled: Boolean,
@@ -233,7 +225,6 @@ internal fun setX11ClickThrough(
         if (enabled) {
             xext.XShapeCombineRectangles(display, id, SHAPE_INPUT, 0, 0, null, 0, SHAPE_SET, UNSORTED)
         } else {
-            // A null mask resets the input region to the whole window.
             xext.XShapeCombineMask(display, id, SHAPE_INPUT, 0, 0, 0L, SHAPE_SET)
         }
         x11.XSync(display, 0)

@@ -29,10 +29,7 @@ import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import org.jetbrains.compose.resources.stringResource
 
-/**
- * Mark toggles for an album or playlist menu. The mark covers every song inside, so the songs are loaded (by
- * [loadSongs]) when the mark is set and again when the menu opens on an already-marked collection.
- */
+/** The mark covers every song inside, so [loadSongs] runs when the mark is set and when the menu opens on a marked collection. */
 @Composable
 fun collectionMarkMenuActions(
     kind: MarkKind,
@@ -90,7 +87,6 @@ fun collectionMarkMenuActions(
     }
 }
 
-/** Incognito toggle for an artist's own menu (artists have no skip mark). */
 @Composable
 fun artistMarkMenuActions(
     artist: ArtistItem,
@@ -111,7 +107,6 @@ fun artistMarkMenuActions(
     )
 }
 
-/** Mark toggles for a song's menu. Each group only appears while its own switch in Settings is on. */
 @Composable
 fun itemMarkMenuActions(
     song: SongItem,

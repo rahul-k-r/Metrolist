@@ -1,6 +1,5 @@
 name: Fork tests
 
-# fork: unit tests only, on the fork's working branch. Upstream CI also builds and lints every platform.
 on:
   push:
     branches: [custom]

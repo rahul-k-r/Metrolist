@@ -192,7 +192,7 @@ java {
 }
 
 val sentryAuthToken = providers.environmentVariable("SENTRY_AUTH_TOKEN").filter(String::isNotBlank)
-val appVersion = gradle.extra["appVersion"] as String // fork: see settings.gradle.kts
+val appVersion = gradle.extra["appVersion"] as String
 val bundledLanguageParser =
     DocumentBuilderFactory
         .newInstance()
@@ -261,7 +261,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.rahulkr.metrolist" // fork: distinct from upstream so both can be installed
+        applicationId = "com.rahulkr.metrolist" // distinct from upstream so both can be installed
         minSdk = 24
         targetSdk = 37
         versionCode = 156
@@ -413,7 +413,7 @@ val generateAndroidStrings =
 androidComponents {
     onVariants { variant ->
         variant.sources.res?.addGeneratedSourceDirectory(generateAndroidStrings, GenerateAndroidStringsTask::outputDirectory)
-        // Fork: versionCode = upstream code * 1_000_000 + custom MAJOR*10000+MINOR*100+PATCH, so it rises on both kinds of release.
+        // Rises on both upstream and custom releases.
         Regex("""\+(\d+)\.(\d+)\.(\d+)$""").find(appVersion)?.destructured?.let { (major, minor, patch) ->
             val upstreamCode = variant.outputs.single().versionCode.get() ?: return@let
             variant.outputs.single().versionCode.set(

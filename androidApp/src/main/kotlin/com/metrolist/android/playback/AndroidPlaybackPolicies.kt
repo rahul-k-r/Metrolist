@@ -716,11 +716,7 @@ internal fun externalTransportPlayerCommands(): Player.Commands =
         .apply { externalTransportPlayerCommandCodes.forEach(::add) }
         .build()
 
-/**
- * Transport, queue-selection and volume commands for controllers whose package can't be verified (e.g. the Wear OS
- * media bridge). Media3's untrusted default is read-only, which leaves a watch able to show the queue but not use it.
- * Replacing the queue's contents stays excluded.
- */
+/** Media3's untrusted default is read-only, which leaves the Wear OS bridge able to show the queue but not use it. */
 internal val untrustedTransportPlayerCommandCodes =
     setOf(
         Player.COMMAND_PLAY_PAUSE,

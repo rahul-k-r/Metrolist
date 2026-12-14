@@ -5,7 +5,6 @@ import java.awt.Rectangle
 private const val MIN_VISIBLE_WIDTH = 120
 private const val MIN_VISIBLE_HEIGHT = 40
 
-/** Where the floating lyrics window was left, in dp, stored as "x,y,width,height". */
 internal data class FloatingLyricsBounds(
     val x: Int,
     val y: Int,

@@ -26,7 +26,6 @@ object DcDataKinds {
     const val SETTINGS_PUSH = "settings_push"
 }
 
-/** App data carried between paired devices on top of the playback channel. */
 @Serializable
 data class DcDataMessage(
     val kind: String,
@@ -36,24 +35,19 @@ data class DcDataMessage(
     val lyrics: List<LyricsSyncItem> = emptyList(),
 )
 
-/** Source and sink for lyrics sync, so the sync logic stays independent of the database. */
 interface LyricsSyncBridge {
-    /** Last-change time per song that has something to sync. */
     fun stamps(): Map<String, Long>
 
     suspend fun export(ids: Collection<String>): List<LyricsSyncItem>
 
-    /** Applies the items newer than local state; returns how many songs changed. */
+    /** Returns how many songs changed. */
     suspend fun apply(items: List<LyricsSyncItem>): Int
 }
 
-/**
- * Plain JSON per lyrics message. A frame is capped at [DEVICE_CONNECT_MAX_FRAME_BYTES] after AES-GCM and base64
- * (about 4/3 larger), so 40 KB leaves headroom for the envelope.
- */
+/** Leaves headroom under [DEVICE_CONNECT_MAX_FRAME_BYTES], which applies after AES-GCM and base64 (about 4/3 larger). */
 internal const val LYRICS_MESSAGE_BUDGET_BYTES = 40_000
 
-/** Packs [items] in order into messages within the budget; one song too large for any frame is skipped. */
+/** A song too large for any frame is skipped. */
 internal fun chunkLyricsItems(items: List<LyricsSyncItem>): List<List<LyricsSyncItem>> {
     val overhead = DcJson.encodeToString(DcDataMessage(DcDataKinds.LYRICS)).encodeToByteArray().size
     val chunks = mutableListOf<List<LyricsSyncItem>>()
@@ -74,7 +68,6 @@ internal fun chunkLyricsItems(items: List<LyricsSyncItem>): List<List<LyricsSync
     return chunks
 }
 
-/** Settings another device wants to apply here; nothing is applied until the user accepts. */
 data class IncomingSettingsPush(
     val fromDeviceId: String,
     val settings: PortableSettings,
@@ -96,7 +89,7 @@ sealed interface DataSyncStatus {
     ) : DataSyncStatus
 }
 
-/** Moves bytes to a paired device; false when it is gone or does not support data sync. */
+/** Returns false when the device is gone or does not support data sync. */
 fun interface DataSyncTransport {
     suspend fun send(
         deviceId: String,
@@ -104,10 +97,7 @@ fun interface DataSyncTransport {
     ): Boolean
 }
 
-/**
- * Keeps incognito and skip marks converged across connected devices, and offers one-shot settings push and pull.
- * Marks flow automatically; settings only move when the user asks, and a push waits for the receiver to accept.
- */
+/** Marks sync automatically; settings only move when the user asks, and a push waits for the receiver to accept. */
 class DeviceConnectDataSync(
     private val scope: CoroutineScope,
     private val transport: DataSyncTransport,
@@ -135,7 +125,6 @@ class DeviceConnectDataSync(
     val incomingPush: StateFlow<IncomingSettingsPush?> = _incoming.asStateFlow()
     val status: StateFlow<DataSyncStatus?> = _status.asStateFlow()
 
-    /** Wires the live peer set and incoming messages; call once. */
     fun start(
         peerIds: StateFlow<Set<String>>,
         messages: SharedFlow<Pair<String, ByteArray>>,
@@ -203,7 +192,6 @@ class DeviceConnectDataSync(
             }
 
             DcDataKinds.SETTINGS_SNAPSHOT -> {
-                // Only a snapshot we asked for is applied; an unsolicited one is dropped.
                 val snapshot = message.settings ?: return
                 if (from !in pendingPulls.value) return
                 pendingPulls.update { it - from }

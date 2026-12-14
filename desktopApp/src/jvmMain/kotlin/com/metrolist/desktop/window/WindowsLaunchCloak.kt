@@ -17,23 +17,17 @@ import java.awt.Window
 
 private const val DWMWA_CLOAK = 13
 
-// Upper bound on hiding the window if the first frame never arrives.
 private const val MAX_CLOAK_MS = 1000L
 
-// Lets the drawn frame reach the swap chain before DWM starts showing the window.
 private const val PRESENT_MS = 50L
 
-/**
- * Keeps the main window cloaked from DWM until its first frame is drawn, so launch does not show an empty window.
- * Startup waits for that first frame, and frames stall while a window is cloaked, so the cloak must not outlast it.
- */
+/** Frames stall while a window is cloaked and startup waits for the first one, so the cloak must not outlast it. */
 @Composable
 internal fun WindowsLaunchCloak(
     window: Window?,
     firstFrame: Deferred<Unit>,
 ) {
     if (window == null || !OsUtil.isWindows) return
-    // Runs during the first composition, before Compose shows the window, so the handle exists and is cloaked first.
     val hwnd =
         remember(window) {
             runCatching {

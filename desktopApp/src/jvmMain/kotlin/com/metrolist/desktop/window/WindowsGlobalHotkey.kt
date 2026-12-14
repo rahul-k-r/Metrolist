@@ -20,14 +20,12 @@ private const val HOTKEY_ID = 0x4D4C
 private const val WM_HOTKEY = 0x0312
 private const val WM_QUIT = 0x0012
 
-/** The Win32 modifier mask for [shortcut], without MOD_NOREPEAT. */
 internal fun win32Modifiers(shortcut: FloatingLyricsShortcut): Int =
     (if (shortcut.ctrl) MOD_CONTROL else 0) or
         (if (shortcut.alt) MOD_ALT else 0) or
         (if (shortcut.shift) MOD_SHIFT else 0) or
         (if (shortcut.meta) MOD_WIN else 0)
 
-/** Virtual-key code for letters, digits and F1..F12 (the keys [FloatingLyricsShortcut] allows). */
 internal fun win32VirtualKey(key: String): Int? =
     when {
         key.length == 1 && (key[0] in 'A'..'Z' || key[0] in '0'..'9') -> key[0].code
@@ -35,7 +33,6 @@ internal fun win32VirtualKey(key: String): Int? =
         else -> null
     }
 
-/** Windows implementation of [registerGlobalHotkey]: `RegisterHotKey` on a dedicated message-pump thread. */
 internal fun registerWindowsHotkey(
     shortcut: FloatingLyricsShortcut,
     onPressed: () -> Unit,

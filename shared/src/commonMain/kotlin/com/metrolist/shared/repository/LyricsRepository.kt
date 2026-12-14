@@ -1631,7 +1631,6 @@ class LyricsRepository(
     private val syncStamps: LyricsSyncStamps
         get() = LyricsSyncStamps({ Settings.shared.lyricsSyncStampsJson }, { Settings.shared.lyricsSyncStampsJson = it }, nowMs)
 
-    /** Device Connect lyrics sync: the user-made lyrics, offsets and provider pick of each stamped song. */
     suspend fun exportSyncItems(ids: Collection<String>): List<LyricsSyncItem> {
         val dao = databaseDao ?: return emptyList()
         val stamps = syncStamps.all()
@@ -1659,7 +1658,6 @@ class LyricsRepository(
         }
     }
 
-    /** Applies items that are newer than what this device has; returns how many songs changed. */
     suspend fun applySyncItems(items: List<LyricsSyncItem>): Int {
         val dao = databaseDao ?: return 0
         var applied = 0

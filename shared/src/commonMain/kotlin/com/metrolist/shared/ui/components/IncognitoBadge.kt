@@ -16,7 +16,6 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.incognito_badge_description
 import org.jetbrains.compose.resources.stringResource
 
-/** Marks the profile button while incognito is active; draws nothing otherwise. */
 @Composable
 fun IncognitoBadge(modifier: Modifier = Modifier) {
     if (!Settings.shared.isIncognito) return

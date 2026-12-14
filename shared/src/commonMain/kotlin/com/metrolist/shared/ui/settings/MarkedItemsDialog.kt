@@ -52,7 +52,6 @@ import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import org.jetbrains.compose.resources.stringResource
 
-/** Settings row that opens [MarkedItemsDialog]; shown on every platform wherever the marks' switches live. */
 @Composable
 fun MarkedItemsSettingRow() {
     var open by remember { mutableStateOf(false) }
@@ -75,7 +74,6 @@ fun MarkedItemsSettingRow() {
     PopupVisibility(visible = open) { MarkedItemsDialog(onDismiss = { open = false }) }
 }
 
-/** Everything marked incognito or skipped, whatever its level (song, artist, album, playlist), each removable. */
 @Composable
 fun MarkedItemsDialog(onDismiss: () -> Unit) {
     // Keyed on the stored JSON, which also changes when another device's marks are merged in.

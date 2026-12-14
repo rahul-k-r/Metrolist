@@ -40,23 +40,20 @@ object MusicVideoLyricsRetimer {
         if (lyrics.meta.ignoreRetiming || positionMap.segments.isEmpty() || lyricsTimingKind(lyrics.lines) == LyricsTimingKind.UNSYNCED) {
             return lyrics
         }
-        // fork: lines are laid onto the video's timeline segment by segment, as Haadu does. A section the video
-        // repeats shows each time it plays, and lines from stretches the video cuts are dropped instead of running on
-        // past where the video ends. Each line moves rigidly with its segment, words included.
         val reaches = segmentReaches(positionMap.segments)
         if (reaches.isEmpty()) return lyrics
         val retimedLines =
             lyrics.lines
                 .flatMap { line ->
                     val t = line.time
-                    // A lead also claims lines another occurrence covers: a repeated section marked late plays them again.
+                    // A repeated section marked late replays lines another occurrence already covers.
                     val owners =
                         reaches
                             .filter { (t >= it.start && t < it.end) || (t >= it.leadStart && t < it.start) }
                             .ifEmpty { reaches.filter { t >= it.end && t < it.trailEnd } }
                     owners.map { line.shiftedBy(it.deltaMs, it.endLimit) }
                 }.sortedBy { it.time }
-                // No line lands on the video: map each through the map rather than return song timing as if retimed.
+                // Never return song timing as if retimed.
                 .ifEmpty { lyrics.lines.map { it.shiftedBy(positionMap.mapPosition(it.time) - it.time, Long.MAX_VALUE) } }
         val retimedSongParts =
             lyrics.songParts.map { part ->
@@ -568,10 +565,7 @@ object MusicVideoLyricsRetimer {
             endTime = (endTime + endOffsetSec).coerceAtLeast(0.0),
         )
 
-    /**
-     * A segment's song range, plus how far it may claim unmarked song time before and after it. [endLimit] is the song
-     * time past which its lines must not run, since the video then plays something else.
-     */
+    /** [endLimit] is the song time past which the segment's lines must not run, since the video then plays something else. */
     private class SegmentReach(
         val leadStart: Long,
         val start: Long,
@@ -582,18 +576,13 @@ object MusicVideoLyricsRetimer {
     )
 
     /**
-     * YouTube often marks a section a few seconds late after a cut (or ends one early), so its first or last lines
-     * fall outside every segment although the video plays them. A segment may claim uncovered song time next to it,
-     * as far as the video has unmarked time on that side, the song has uncovered time, and at most
-     * [MAX_EDGE_REACH_MS]: unmarked video is often genuinely not the song (an intro, a skit). A gap between two
-     * segments goes to the later one's lead first, since the late marker is the usual case. A gap both timelines
-     * cross together (the next segment keeps the same offset) is played straight through, so it is claimed whole.
+     * YouTube often marks a section a few seconds late after a cut, so its first lines fall outside every segment.
+     * Reach is capped at [MAX_EDGE_REACH_MS] because unmarked video is often not the song (an intro, a skit).
      */
     private fun segmentReaches(segments: List<CounterpartSegment>): List<SegmentReach> {
         val ordered = segments.filter { it.durationMs > 0L }.sortedBy { it.targetStartMs }
         val sourceEnds = ordered.map { it.sourceStartMs + it.durationMs }
         val deltas = ordered.map { it.targetStartMs - it.sourceStartMs }
-        // The next segment in video order continues this one's timeline after a gap (or none).
         fun continues(index: Int) =
             index + 1 < ordered.size && deltas[index + 1] == deltas[index] && ordered[index + 1].sourceStartMs >= sourceEnds[index]
         val leads =

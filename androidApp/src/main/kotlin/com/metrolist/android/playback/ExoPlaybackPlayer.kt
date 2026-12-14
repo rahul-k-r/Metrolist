@@ -1093,7 +1093,6 @@ class ExoPlaybackPlayer(
         onPlaybackCommand()
         logCommand("pause")
         if (Settings.shared.playPauseFadeEnabled && exo.isPlaying && !nextStarted) {
-            // The pause lands when the ramp ends, unless a resume reverses it first.
             val fadingPlayer = exo
             val fadingMediaId = fadingPlayer.currentMediaItem?.mediaId
             startPauseFade(0f, stillCurrent = {
@@ -3509,8 +3508,7 @@ class ExoPlaybackPlayer(
             )
         outputRecoveryState = decision.state
         if (decision.yieldToRemote) {
-            // The headset moved to another device (e.g. the laptop). Rebuilding here would push audio back and take it
-            // from that device, so stop and let the user resume explicitly.
+            // Rebuilding would take the headset back from the device it moved to.
             recordPlaybackState("Android Bluetooth output yielded to another device.")
             exo.pause()
             return

@@ -508,7 +508,7 @@ class App :
         get<CoroutineScope>().launch(Dispatchers.IO) {
             if (get<SongDownloadManager>().hasRunnableDownloads()) DownloadService.start(this@App)
         }
-        // Marked albums/playlists cover the songs inside them; reload those once per start (also covers marks synced in).
+        // Also covers marks synced in from another device.
         get<CoroutineScope>().launch(Dispatchers.IO) {
             if (PlaybackNetworkStateStore.current.connected) CollectionMarkMembers.refreshMarked(::loadMarkedItemSongs)
         }

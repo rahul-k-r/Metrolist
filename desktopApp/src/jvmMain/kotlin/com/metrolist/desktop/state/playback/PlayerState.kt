@@ -236,7 +236,7 @@ internal fun counterpartPlaybackPosition(
             switchToVideo -> positionMap.mapPosition(positionMs, sourceDurationMs, targetDurationMs)
             else -> positionMap.reversed().mapPosition(positionMs, sourceDurationMs, targetDurationMs)
         }
-    // fork: landing on the very end would finish the track and skip to the next one.
+    // Landing on the very end would finish the track and skip to the next one.
     return targetDurationMs?.takeIf { it > 1_000L }?.let { mapped.coerceAtMost(it - 1_000L) } ?: mapped
 }
 
@@ -554,7 +554,6 @@ object PlayerState {
         )
     private val deviceConnect get() = DesktopDeviceConnect.manager.remote
 
-    /** True while this device only mirrors and controls another one, so it makes no sound itself. */
     internal val isFollowingRemoteDevice: Boolean get() = deviceConnect.isFollowing
 
     @Volatile
@@ -966,7 +965,7 @@ object PlayerState {
             Settings.shared.musicVideoPlaybackEnabled && !deviceConnect.isFollowing && currentTrack != null &&
                 shouldPresentDesktopVideo(videoWindowVisible, UiState.showVideoViewer, UiState.showVideoFullscreen, isExpanded)
 
-    // fork: the video can't crossfade, so it would go blank for the fade; switch gaplessly instead.
+    // The video can't crossfade and would go blank for the fade, so switch gaplessly.
     private val videoBlocksCrossfade: Boolean get() = isVideoActive || isVideoPresented
 
     internal fun setVideoWindowVisible(visible: Boolean) {
@@ -977,7 +976,6 @@ object PlayerState {
     val mvVideoId: String? get() = video.mvVideoId
     val mvResolutionFailedForSong: String? get() = video.mvResolutionFailedForSong
     private val videoPlaybackResource: PlaybackResource? get() = video.videoPlaybackResource
-    /** Under Device Connect the video version replaces the queue entry, so audio needs the original to swap back. */
     private class DcVideoSwap(
         val audioSong: SongItem,
         val videoId: String,
@@ -1143,8 +1141,7 @@ object PlayerState {
                     ) {
                         dcVideoSwap = DcVideoSwap(song, target.id, resolved.positionMap)
                         UiState.showVideoViewer = true
-                        // The queue swap lands asynchronously and the track-change handling resets video state, so
-                        // wait for the video version to actually be playing and then start video like a local switch.
+                        // The queue swap is async and track-change handling resets video state, so wait for the swap first.
                         val swapped =
                             withTimeoutOrNull(20_000L) {
                                 while (currentTrack?.id != target.id || player.currentPlaybackResource.value?.videoId != target.id) {
@@ -1305,7 +1302,6 @@ object PlayerState {
         UiState.restoreHomePanels()
     }
 
-    /** Opens the player inside the main pane with the sidebar kept and the queue docked on the right. */
     fun enterPaneExpanded() {
         UiState.isPlayerExpanded = false
         UiState.saveHomePanels()
@@ -1330,7 +1326,6 @@ object PlayerState {
         }
     }
 
-    /** Back from fullscreen video: straight to the main screen, video keeps playing in the mini viewer. */
     fun leaveVideoFullscreen() {
         UiState.showVideoFullscreen = false
         exitExpanded()
@@ -1481,7 +1476,7 @@ object PlayerState {
         if (newTrack != null && newTrack.id != previousId) applySongTempoPitch(newTrack.id)
     }
 
-    /** Plays [songId] at its saved speed/pitch, or the global values; never writes the global settings. */
+    /** Never writes the global settings. */
     private fun applySongTempoPitch(songId: String) {
         if (ListenTogetherState.listenTogetherManager.isInRoom.value || deviceConnect.isActive) return
         val value =
@@ -1574,8 +1569,7 @@ object PlayerState {
         scope.launch {
             snapshotFlow { isVideoPresented }.collect { video.updateVisibility() }
         }
-        // Video replaces the audio screen: the expanded view never shows audio while video mode is on,
-        // whether video was requested while it was open (e.g. from a remote) or it is opened afterwards.
+        // Video mode covers both video requested while expanded (e.g. from a remote) and expanding afterwards.
         scope.launch {
             snapshotFlow { UiState.showVideoViewer && isExpanded && !deviceConnect.isFollowing }
                 .distinctUntilChanged()
@@ -2788,7 +2782,7 @@ object PlayerState {
     var sleepTimerFadeOut by mutableStateOf(false)
         private set
 
-    // The shown timer runs on the device this one follows: counted down here, but never pausing or fading.
+    // A mirrored timer counts down here but never pauses or fades.
     private var sleepTimerMirrored = false
     private var sleepTimerDeadline: SleepTimerDeadline? = null
     private val castTimerVolume = DesktopSleepTimerCastVolume()
@@ -2864,7 +2858,6 @@ object PlayerState {
         persistPlaybackState()
     }
 
-    /** Starts the queue over from its first song, keeping the queue itself. */
     fun restartQueue() {
         if (isListenTogetherGuest()) return
         val items = queue.items.value
@@ -2872,7 +2865,6 @@ object PlayerState {
         playTrackInternal(first, items)
     }
 
-    /** Stops playback and empties the queue. */
     fun clearQueue() {
         if (isListenTogetherGuest()) return
         stop()
@@ -4058,7 +4050,6 @@ object PlayerState {
         if (hadOwnTimer) deviceConnect.localStateChanged()
     }
 
-    /** UI entry point: while following, the timer belongs to the device that plays. */
     fun requestSleepTimer(
         durationMs: Long,
         stopAfterCurrentSong: Boolean,
@@ -4071,7 +4062,6 @@ object PlayerState {
         startSleepTimer(durationMs, stopAfterCurrentSong, fadeOut, finishCurrentSong)
     }
 
-    /** UI entry point for cancelling; see [requestSleepTimer]. */
     fun requestSleepTimerCancel() {
         if (routeSleepTimer(null)) return
         clearSleepTimer()

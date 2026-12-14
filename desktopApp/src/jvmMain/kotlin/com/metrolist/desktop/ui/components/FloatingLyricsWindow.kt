@@ -92,11 +92,7 @@ internal const val FLOATING_LYRICS_TRANSLUCENT_BACKGROUND_ALPHA = 0.2f
 internal const val FLOATING_LYRICS_TRANSLUCENT_TEXT_ALPHA = 0.75f
 private val MinWindowSize = DpSize(320.dp, 240.dp)
 
-/**
- * One global click-through toggle shared by the always-on-top windows (lyrics floater and miniplayer). Registered only
- * while one of them is open. If the combination is taken the toggle simply never fires, so a window can never end up
- * unclickable with no way back.
- */
+/** If the combination is taken the toggle never fires, so a window can never end up unclickable with no way back. */
 @Composable
 fun FloatingWindowsHotkey() {
     if (!PlayerState.showFloatingLyrics && !PlayerState.showMiniplayer) return
@@ -111,15 +107,10 @@ fun FloatingWindowsHotkey() {
     }
 }
 
-/**
- * Always-on-top, borderless lyrics window. It lives outside the main window, so it keeps working while the app sits in
- * the tray. Borderless windows get no native resize edges, so a corner grip handles resizing.
- */
 @Composable
 fun FloatingLyricsWindow() {
     if (!PlayerState.showFloatingLyrics) return
 
-    // Only reused when it still lands on a connected screen.
     val savedBounds =
         remember {
             FloatingLyricsBounds.parse(Settings.shared.floatingLyricsBounds)?.takeIf { bounds ->
@@ -135,7 +126,6 @@ fun FloatingLyricsWindow() {
             position = savedBounds?.let { WindowPosition.Absolute(it.x.dp, it.y.dp) } ?: WindowPosition.Aligned(Alignment.BottomEnd),
             size = savedBounds?.let { DpSize(it.width.dp, it.height.dp) } ?: DpSize(460.dp, 420.dp),
         )
-    // Remember where the window was left; a drag or resize is saved once it settles.
     LaunchedEffect(windowState) {
         snapshotFlow { windowState.position to windowState.size }
             .debounce(500)
@@ -152,7 +142,7 @@ fun FloatingLyricsWindow() {
     }
     val clickThrough = PlayerState.floatingLyricsClickThrough
     val hideFromCapture = Settings.shared.floatingLyricsHideFromCapture
-    // Per-pixel transparency is unreliable on Linux compositors (see the miniplayer), so translucency is skipped there.
+    // Per-pixel transparency is unreliable on Linux compositors.
     val canBeTranslucent = !OsUtil.isLinux
     val translucent = canBeTranslucent && Settings.shared.floatingLyricsTranslucent
 
@@ -174,7 +164,7 @@ fun FloatingLyricsWindow() {
             if (track != null) LyricsState.fetchLyrics(track)
         }
         DesktopDensityProvider {
-            // The main window's own copy stops running while it is hidden in the tray, which froze the accent colours.
+            // The main window's copy stops while hidden in the tray, which froze the accent colours.
             UpdateArtworkTheme()
             MetrolistTheme {
                 WindowVisibility(this@DesktopWindow, windowState) {
@@ -191,8 +181,7 @@ fun FloatingLyricsWindow() {
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                // Everything above the controls drags the window. The lyrics keep their own drag-to-scroll
-                                // (children consume the gesture first), so the padding around them is the grab edge.
+                                // Children consume the gesture first, so lyrics keep drag-to-scroll and the padding is the grab edge.
                                 val dragArea: @Composable (@Composable () -> Unit) -> Unit = { inner ->
                                     if (composeFrameScope != null) {
                                         composeFrameScope.WindowDraggableArea(modifier = Modifier.fillMaxSize()) { inner() }
@@ -254,7 +243,6 @@ private fun FloatingLyricsHeader(
     canBeTranslucent: Boolean,
     visible: Boolean,
 ) {
-    // Stays laid out and clickable; it is only invisible while the pointer is away from the window.
     val alpha by animateFloatAsState(if (visible) 1f else 0f)
     Row(
         modifier =

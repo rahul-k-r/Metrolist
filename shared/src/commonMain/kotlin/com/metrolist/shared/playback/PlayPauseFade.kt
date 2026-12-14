@@ -2,11 +2,7 @@ package com.metrolist.shared.playback
 
 import kotlin.math.exp
 
-/**
- * Gain ramp for pausing and resuming. Retargeting continues from the gain reached so far, so a quick
- * pause-then-play reverses smoothly instead of jumping. The curve is constant-dB per unit time, which
- * sounds like an even fade; a linear amplitude ramp is mostly audible at its quiet end.
- */
+/** Constant-dB per unit time: a linear amplitude ramp is mostly audible at its quiet end. */
 class PlayPauseFadeRamp {
     private var startGain = 1f
     private var targetGain = 1f
@@ -26,7 +22,6 @@ class PlayPauseFadeRamp {
         this.durationMs = durationMs.coerceAtLeast(1L)
     }
 
-    /** Jumps straight to [gain], for a new track or an immediate pause. */
     fun reset(gain: Float = 1f) {
         startGain = gain
         targetGain = gain

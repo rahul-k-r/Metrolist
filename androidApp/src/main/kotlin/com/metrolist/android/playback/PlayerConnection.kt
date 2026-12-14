@@ -328,7 +328,7 @@ class PlayerConnection(
 
     private val _isVideoModeActive = MutableStateFlow(false)
 
-    /** What this device last asked the playing device for; a follower has no video state of its own to read. */
+    /** A follower has no video state of its own to read. */
     private val followerVideoRequest = MutableStateFlow<Boolean?>(null)
 
     override val isVideoModeActive: StateFlow<Boolean> =
@@ -599,7 +599,7 @@ class PlayerConnection(
             }
     }
 
-    /** Plays [songId] at its saved speed/pitch, or the global values; never writes the global settings. */
+    /** Never writes the global settings. */
     private fun applySongTempoPitch(
         player: AndroidPlaybackPlayer,
         songId: String,
@@ -1489,7 +1489,6 @@ class PlayerConnection(
         musicService?.sleepTimerController?.cancel()
     }
 
-    /** While following, the timer belongs to the device that plays. */
     private fun routeSleepTimer(timer: DcSleepTimer?): Boolean =
         AndroidDeviceConnect.manager.remote.routesSleepTimer &&
             AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.SLEEP_TIMER, sleepTimer = timer))

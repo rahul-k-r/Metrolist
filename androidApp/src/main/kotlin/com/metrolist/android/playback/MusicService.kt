@@ -1334,8 +1334,7 @@ class MusicService :
                 mediaSession?.setMediaButtonPreferences(
                     ImmutableList.copyOf(
                         transportButtons() +
-                            // The notification fills its two extra positions with the first two buttons in this
-                            // order and ignores slot hints, so the order itself decides what is visible.
+                            // The notification ignores slot hints and shows the first two buttons, so order decides.
                             if (deviceFirst) {
                                 listOf(
                                     switchButton!!,
@@ -3607,8 +3606,7 @@ class MusicService :
                 commands.add(MediaSessionConstants.CommandToggleShuffle)
                 commands.add(MediaSessionConstants.CommandToggleRepeat)
                 commands.add(MediaSessionConstants.CommandSwitchDevice)
-                // Unverified bridges (the Wear OS media bridge) show the same artwork as the notification; the provider
-                // still checks the real calling package, so this only lets that package read what the session publishes.
+                // The provider still checks the real calling package; this only lets it read published artwork.
                 MediaArtworkProvider.allowedPackages += controller.packageName
                 return MediaSession.ConnectionResult.accept(
                     commands.build(),

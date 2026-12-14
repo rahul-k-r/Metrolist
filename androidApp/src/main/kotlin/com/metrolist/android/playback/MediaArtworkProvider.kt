@@ -37,7 +37,6 @@ import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
-// Phone-side bridges for Wear OS watches; used for artwork access and controller authorization.
 internal val WEAR_COMPANION_PACKAGES =
     setOf(
         "com.google.android.apps.wear.companion",

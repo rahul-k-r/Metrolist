@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-/** Hat and glasses on a 24-unit grid; not part of the Material Symbols set, so it lives outside [MetrolistIcons]. */
+/** Not in the Material Symbols set, so it lives outside [MetrolistIcons]. */
 val IncognitoIcon: ImageVector by lazy {
     ImageVector
         .Builder(

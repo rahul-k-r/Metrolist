@@ -172,8 +172,7 @@ class MusicVideoResolver(
     ): MusicVideoResult {
         YtLogger.d(TAG, "resolveMusicVideo start")
         val cachedResult = cachedMusicVideoResult(song)
-        // fork: a cached match without position markers (album or search match, or a failed /next) asks /next
-        // again, so lyrics retiming and audio/video switches get YouTube's markers when it has them.
+        // fork: a cached match without position markers asks /next again for lyrics retiming and audio/video switches.
         if (cachedResult is MusicVideoResult.Found && cachedResult.positionMap != null) return cachedResult
         lookupAuthoritative(song, generation).getOrNull()?.let { counterpart ->
             val type = counterpart.targetMusicVideoType
@@ -313,8 +312,7 @@ class MusicVideoResolver(
                                 ?.let { cache[buildCacheKey(it.song)] }
                                 ?.takeIf { it.videoId == video.id }
                                 ?.positionMap
-                        // fork: an incognito /next goes out anonymously and can come back without markers, so
-                        // markers an earlier lookup stored for the same pair are kept rather than dropped.
+                        // fork: an anonymous incognito /next can come back without markers; keep the stored ones.
                         if (current is MusicTrackResult.Found && current.positionMap == null && storedMap != null) {
                             current = current.copy(positionMap = storedMap.reversed())
                         }
@@ -504,7 +502,7 @@ class MusicVideoResolver(
                 YtLogger.w(TAG, "authoritative counterpart lookup unavailable type=${e::class.simpleName ?: "unknown"}")
                 return Result.failure(e)
             }
-        // A miss is kept too: a cached match without markers asks again on every resolve, and would refetch each time.
+        // Misses are cached too, or a match without markers would refetch on every resolve.
         cacheMutex.withLock {
             if (generation == cacheGeneration) {
                 authoritativeCache[item.id] = clock.nowMs() to counterpart
@@ -672,7 +670,7 @@ class MusicVideoResolver(
         private const val CACHE_FOUND_TTL_MS = 30L * 24 * 60 * 60 * 1000
         private const val CACHE_NEGATIVE_TTL_MS = 7L * 24 * 60 * 60 * 1000
 
-        // Short, so a miss from an anonymous incognito lookup doesn't hold back markers for the rest of the session.
+        // Short, so a miss from an anonymous incognito lookup doesn't withhold markers all session.
         private const val AUTHORITATIVE_MISS_TTL_MS = 15L * 60 * 1000
         private const val CACHE_MAX_ENTRIES = 200
         private const val TRACK_CACHE_TTL_MS = 5L * 60 * 1000

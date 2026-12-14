@@ -37,7 +37,6 @@ import com.metrolist.shared.ui.components.playerControlBlend
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import org.jetbrains.compose.resources.stringResource
 
-/** Single-line "Playing on <device>" caption for the mini player. */
 @Composable
 fun PlayingOnLine(
     name: String,
@@ -56,10 +55,6 @@ fun PlayingOnLine(
     )
 }
 
-/**
- * The pill's place in a player's bottom row: takes the space left between the button group and the menu button, at the
- * controls' [height], and collapses to an icon when that space is tight. Draws nothing while playing locally.
- */
 @Composable
 internal fun RowScope.PlayingOnPillSlot(
     height: Dp,
@@ -83,10 +78,6 @@ internal fun RowScope.PlayingOnPillSlot(
     }
 }
 
-/**
- * Pill naming the remote device audio is routed to. The name keeps scrolling when it does not fit the available width.
- * With a fixed [height] the pill matches the controls beside it; [iconOnly] collapses it to a circle of that height.
- */
 @Composable
 fun PlayingOnPill(
     name: String,

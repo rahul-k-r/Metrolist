@@ -11,11 +11,7 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
-/**
- * A song's lyrics can be late from one provider and fine from another, so an offset is
- * remembered per `songId|provider`. When there is no provider-specific value the caller
- * falls back to the per-song offset already stored with the cached lyrics.
- */
+/** Callers fall back to the per-song offset stored with the cached lyrics when there is no provider value. */
 object ProviderLyricsOffsets {
     private val json = Json { ignoreUnknownKeys = true }
     private val serializer = MapSerializer(String.serializer(), Int.serializer())
@@ -34,7 +30,7 @@ object ProviderLyricsOffsets {
         provider: String,
     ): Int? = parse(raw)[key(songId, provider)]
 
-    /** Returns the new JSON. Zero is kept: it is an explicit "no offset" that must beat the per-song fallback. */
+    /** Zero is kept: it is an explicit "no offset" that must beat the per-song fallback. */
     fun set(
         raw: String,
         songId: String,

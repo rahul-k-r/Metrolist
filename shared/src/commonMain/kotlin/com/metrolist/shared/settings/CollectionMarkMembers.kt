@@ -18,11 +18,7 @@ import kotlinx.serialization.json.Json
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 
-/**
- * The song ids inside marked albums and playlists. A mark on a collection matches its songs, but the ids are only known
- * once the collection has been loaded, so they are remembered here (per device, never synced) and refreshed whenever the
- * collection is loaded again.
- */
+/** Song ids per marked collection; known only once loaded, so kept per device and never synced. */
 open class CollectionMembersStore(
     private val read: () -> String,
     private val write: (String) -> Unit,
@@ -37,7 +33,6 @@ open class CollectionMembersStore(
     private val lock = SynchronizedObject()
     private val _version = MutableStateFlow(0)
 
-    /** Bumps when any collection's songs change, so statistics and filters can refresh. */
     val version: StateFlow<Int> = _version.asStateFlow()
 
     private fun parsed(): Parsed =
@@ -92,7 +87,6 @@ open class CollectionMembersStore(
         }
     }
 
-    /** Forgets every collection not in [live]. */
     fun retain(live: Set<String>) {
         synchronized(lock) {
             val current = parsed().members
@@ -145,7 +139,6 @@ object CollectionMarkMembers : CollectionMembersStore(
         scope.launch { refresh(kind, id, load) }
     }
 
-    /** For a menu being opened on an already-marked collection: reloads at most once per [STALE_AFTER_MS]. */
     fun launchRefreshIfStale(
         kind: MarkKind,
         id: String,
@@ -163,10 +156,7 @@ object CollectionMarkMembers : CollectionMembersStore(
 
     private const val STALE_AFTER_MS = 10L * 60 * 1000
 
-    /**
-     * Loads every marked album and playlist once, e.g. at startup, so marks that arrived from another device (or lists that
-     * changed since) cover their current songs. [load] returns null for a collection this device cannot load.
-     */
+    /** [load] returns null for a collection this device cannot load. */
     suspend fun refreshMarked(load: suspend (MarkedItem) -> List<SongItem>?) {
         val marked =
             (IncognitoMarks.items() + SkipMarks.items())

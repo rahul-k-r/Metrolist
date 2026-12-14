@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.koin.core.context.GlobalContext
 
-/** Most recently played distinct songs, newest first, for the tray menu. */
 internal object TrayRecentSongs {
     private val database: MusicDatabase by lazy { GlobalContext.get().get() }
 

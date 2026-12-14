@@ -31,10 +31,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
 
-/**
- * While this device only mirrors another one it makes no sound. Reporting "playing" makes Windows (and a multipoint
- * headset behind it) treat it as an active source and send it a pause, which is then forwarded to the real player.
- */
+/** Reporting "playing" while mirroring makes Windows (and a multipoint headset) send a pause that is forwarded to the real player. */
 internal fun systemMediaStatus(
     hasTrack: Boolean,
     isPlaying: Boolean,

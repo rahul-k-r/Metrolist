@@ -8,12 +8,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 
 /**
- * Android hands media-button keys to one session per app that has played audio, preferring a session whose state
- * matches the app's audio state. While this device only mirrors another one it plays nothing, so an idle session
- * wins that slot over the mirroring one. The headset's keys then stop at this session, which ignores them, instead of
- * reaching the mirroring session and being forwarded to the real player.
- *
- * It is never added to the media service, so it has no notification or card, and it only exists while following.
+ * Android routes media-button keys to the session whose state matches the app's audio state. While following, this
+ * idle session wins that slot, so headset keys stop here instead of reaching the mirroring session and being
+ * forwarded to the real player. Never added to the media service, so it shows no notification.
  */
 @UnstableApi
 internal class FollowerMediaButtonGate(

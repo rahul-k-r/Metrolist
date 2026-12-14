@@ -47,18 +47,11 @@ class DeviceConnectRemote(
 
     val isFollowing: Boolean get() = isActive && state.value.targetId != localDeviceId()
 
-    /**
-     * Crossfade, gapless preload and other local track handoffs. Only a follower has no audio of its own to hand off;
-     * a target keeps playing locally and reports the resulting track change to its controllers.
-     */
     val allowsLocalTransitions: Boolean get() = !isFollowing
     val queueRevision: Long? get() = canonical?.queueRevision
     val trackRevision: Long? get() = canonical?.trackRevision
 
-    /**
-     * Sleep timer changes on this device belong to the device it follows. False for a target that predates
-     * [DcPlaybackAction.SLEEP_TIMER]: there the local timer keeps running and pauses the target through a command.
-     */
+    /** False for a target that predates [DcPlaybackAction.SLEEP_TIMER]: the local timer keeps running instead. */
     val routesSleepTimer: Boolean get() = isFollowing && state.value.targetId in sleepTimerPeers
 
     @Volatile var transferBlocked: () -> Boolean = { false }
@@ -69,13 +62,11 @@ class DeviceConnectRemote(
 
     @Volatile private var sleepTimerPeers = emptySet<String>()
 
-    // The target's timer: this device's own while it plays, the followed device's while following.
     private var sleepTimer: DcSleepTimer? = null
     private var sleepTimerAtMs = 0L
     private var mirroringSleepTimer = false
     private var sleepTimerHandoffPending = false
 
-    // Set while a timer this target received waits for an apply to finish: see setOwnSleepTimer.
     @Volatile private var sleepTimerAwaitsApply = false
     private val wireQueueCache = DcWireQueueCache()
     private var lastClockBroadcastMs = 0L
@@ -150,7 +141,7 @@ class DeviceConnectRemote(
             playback.setExternalReportingEnabled(enabled = !isFollowing, session = canonical?.playback?.scrobbleSession)
             _state.value = _state.value.copy(playbackAvailable = true)
             canonical?.let { applyCanonical(it) }
-            // The maintenance tick may have fired while no port was attached, which makes discovery a no-op.
+            // The maintenance tick may have fired with no port attached, making discovery a no-op.
             if (canonical == null) discoverNow()
         }
     }
@@ -478,17 +469,11 @@ class DeviceConnectRemote(
         startPendingTimeout(deviceId)
     }
 
-    /**
-     * The timer that goes with this device's playback when it starts following another device: the mirrored one, or
-     * one still waiting for an apply, or this device's own, which also runs here while following an older target.
-     */
+    /** This device's own timer also runs here while following an older target. */
     private suspend fun timerToHandOver(): DcSleepTimer? =
         if (mirroringSleepTimer || sleepTimerAwaitsApply) sleepTimerNow() else port?.snapshot()?.sleepTimer
 
-    /**
-     * A capable target takes the timer over: it arrives with the transferred state, or by command once the target's
-     * first state shows none of its own. An older target cannot run it, so it keeps running here.
-     */
+    /** An older target cannot run the timer, so it keeps running here. */
     private suspend fun handOverSleepTimer(
         deviceId: String,
         timer: DcSleepTimer?,
@@ -725,7 +710,6 @@ class DeviceConnectRemote(
         publishState()
         if (adopted.playback.explicitRadioQueue && adopted.playback.queue.displayedItems.size == 1) port?.onExplicitRadioRequest()
         applyCanonical(adopted, seek = true)
-        // Without a timer in the transfer, one already set on this device keeps running.
         val transferredTimer = snapshot.playback.sleepTimer?.takeIf { peerId in sleepTimerPeers && it.isValid() }
         trackSleepTimer(if (transferredTimer != null) setOwnSleepTimer(transferredTimer) else port?.snapshot()?.sleepTimer)
         broadcastSnapshot()
@@ -787,7 +771,6 @@ class DeviceConnectRemote(
         if (peerId !in controllers) return
         controllers -= peerId
         if (message.pause) port?.setPlaying(false)
-        // A pausing release moved playback to another device, and a capable controller took the timer along.
         if (message.pause && peerId in sleepTimerPeers && sleepTimer != null) {
             port?.setSleepTimer(null)
             syncSleepTimer(null)
@@ -815,7 +798,7 @@ class DeviceConnectRemote(
         if (sender != localDeviceId() && applyJob?.isActive != true) observeLocal(false)
         val current = canonical ?: return
         if (command.action == DcPlaybackAction.VIDEO_MODE) {
-            // Not part of the shared snapshot: it is a presentation choice of whichever device actually plays.
+            // Not in the shared snapshot: a presentation choice of the playing device.
             port?.setVideoMode(command.enabled)
             return
         }
@@ -894,10 +877,7 @@ class DeviceConnectRemote(
         if (!sleepTimerAwaitsApply) syncSleepTimer(local.sleepTimer)
     }
 
-    /**
-     * Sets this target's own timer and returns it as the player now reports it. Mid-apply the player may not hold the
-     * new track yet, and stop after current song needs it, so the timer is only returned and set once the apply ends.
-     */
+    /** Mid-apply the player may not hold the new track yet, which stop-after-current-song needs, so setting waits. */
     private suspend fun setOwnSleepTimer(timer: DcSleepTimer?): DcSleepTimer? {
         if (applyJob?.isActive == true) {
             sleepTimerAwaitsApply = true
@@ -914,7 +894,6 @@ class DeviceConnectRemote(
         syncSleepTimer(setOwnSleepTimer(sleepTimerNow()))
     }
 
-    /** Records this target's own timer and sends a change, not mere countdown, to its controllers. */
     private suspend fun syncSleepTimer(local: DcSleepTimer?) {
         val changed = !local.sameTimerAs(sleepTimerNow())
         trackSleepTimer(local)

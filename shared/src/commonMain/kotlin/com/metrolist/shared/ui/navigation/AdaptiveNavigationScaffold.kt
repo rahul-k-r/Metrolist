@@ -290,10 +290,7 @@ internal fun calculateAdaptiveLayout(
 private const val EDIT_SECTION_KEY = "editSection:"
 private const val EDIT_SECTION_HEADER_KEY = "editSectionHeader"
 
-/**
- * fork: a second list, such as the desktop playlists, edited below the navigation items in the desktop sidebar. Its
- * rows reorder only among themselves; [row] gets the modifier for its drag handle.
- */
+/** A second list edited below the navigation items; its rows reorder only among themselves. */
 class NavigationEditSection(
     val keys: List<String>,
     val onReorderFinished: (List<String>) -> Unit,
@@ -495,8 +492,7 @@ private fun <T> DesktopWideNavigationRail(
             Column(
                 modifier = Modifier.fillMaxSize(),
             ) {
-                // fork: a plain column instead of WideNavigationRail, which adds a fixed gap under its header and measures
-                // its content at full height below the header, so the end of a long list was cut off.
+                // Not WideNavigationRail: it measures content at full height below its header, cutting off the end of a long list.
                 Column(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 ) {
@@ -544,12 +540,10 @@ private fun <T> DesktopWideNavigationRail(
                             val sectionKeys = editSection?.keys.orEmpty()
                             var sectionOrder by remember(sectionKeys) { mutableStateOf(sectionKeys) }
                             var pendingSectionReorder by remember { mutableStateOf(false) }
-                            // Which group is being dragged: true for the section, false for the nav items. The other group is
-                            // disabled meanwhile so it is never a drop target, which the library would half-animate.
+                            // The other group is disabled while dragging; the library would half-animate it as a drop target.
                             var draggingSection by remember { mutableStateOf<Boolean?>(null) }
                             val lazyListState = rememberLazyListState()
-                            // The section shares the list and drag state so dragging scrolls the whole sidebar; each list only
-                            // reorders within itself.
+                            // Shared list and drag state so dragging scrolls the whole sidebar.
                             val reorderableState =
                                 rememberReorderableLazyListState(lazyListState) { from, to ->
                                     val fromKey = from.key.toString()

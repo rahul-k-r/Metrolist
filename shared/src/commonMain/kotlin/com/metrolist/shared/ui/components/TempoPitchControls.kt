@@ -95,11 +95,9 @@ fun TempoPitchControls(
     onDone: () -> Unit,
 ) {
     val savedForSong = songId?.let { SongTempoPitch.get(Settings.shared.songTempoPitchJson, it) }
-    // While a song has a saved value, keep it in step with what the sliders show.
     var syncedSongId by remember { mutableStateOf(songId) }
     LaunchedEffect(songId, speed, pitch) {
-        // On a song change the sliders still show the previous song's values until the player applies this
-        // song's own; writing them now would overwrite its saved entry.
+        // On a song change the sliders still show the previous song's values; writing them would overwrite its saved entry.
         if (songId != syncedSongId) {
             syncedSongId = songId
             return@LaunchedEffect

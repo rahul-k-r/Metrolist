@@ -1,12 +1,7 @@
 name: Fork sync
 
-# 1. Keeps this fork's `main` a fast-forward mirror of upstream `main` (every run).
-# 2. Opens a PR into `custom` only when upstream publishes a new stable release.
-#    The PR merges the release TAG, not upstream main, so `custom` never absorbs unreleased commits.
-#    fork/custom-version.txt is fork-owned, so the custom part of the version survives the merge.
-#
-# Needs a repository secret FORK_SYNC_TOKEN (fine-grained PAT on this repo: Contents, Pull requests, Issues,
-# Workflows = read/write). The default GITHUB_TOKEN cannot push upstream commits that touch workflow files.
+# The PR merges the release tag, not upstream main, so `custom` never absorbs unreleased commits.
+# FORK_SYNC_TOKEN is needed because the default GITHUB_TOKEN cannot push upstream commits that touch workflow files.
 
 on:
   schedule:

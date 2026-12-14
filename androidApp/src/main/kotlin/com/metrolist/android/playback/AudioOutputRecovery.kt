@@ -27,8 +27,7 @@ internal data class AudioOutputRecoveryState(
     val sessionSuspect: Boolean = false,
     val pausedAtMs: Long? = null,
     val userRecoveryReason: String? = null,
-    // The headset accepted our stream in this audio session. If it later stops while we keep writing, it was taken by
-    // another source (multipoint), not a start-up fault.
+    // If the headset stops after accepting our stream, another source took it (multipoint), not a start-up fault.
     val a2dpWasPlaying: Boolean = false,
 ) {
     fun cancelUserRecovery(): AudioOutputRecoveryState = copy(pausedAtMs = null, userRecoveryReason = null, a2dpNotPlayingSinceMs = null)
@@ -38,7 +37,7 @@ internal data class AudioOutputRecoveryDecision(
     val state: AudioOutputRecoveryState,
     val rebuild: Boolean,
     val reason: String? = null,
-    /** The headset went to another device: stop sending audio rather than rebuilding, which would steal it back. */
+    /** Rebuilding after the headset went to another device would steal it back. */
     val yieldToRemote: Boolean = false,
 )
 

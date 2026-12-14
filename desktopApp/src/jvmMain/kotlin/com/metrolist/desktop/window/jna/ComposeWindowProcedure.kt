@@ -73,7 +73,7 @@ internal class ComposeWindowProcedure(
     hitTest: (x: Float, y: Float) -> Int,
     onWindowInsetUpdate: (WindowInsets) -> Unit,
 ) : WindowProcedure {
-    // Swappable: the procedure is installed before the window is first shown, then the full UI takes it over.
+    // Installed before the window is first shown; the full UI swaps these in later.
     @Volatile
     var hitTest: (x: Float, y: Float) -> Int = hitTest
 
@@ -190,11 +190,9 @@ internal class ComposeWindowProcedure(
     var isFullscreen: Boolean = false
 
     /**
-     * fork: on WM_DPICHANGED native AWT records the new monitor, but the Java side re-resolves it later on the event
-     * thread, and mid-drag that can still find the old one. The window then keeps the old graphics configuration (and
-     * Compose the old density) until it crosses monitors again, since native AWT sees no change. Re-run AWT's own
-     * update whenever its scale disagrees with the window's DPI; at the end of a drag the window has settled.
-     * This runs before the message reaches AWT, so the check is posted twice to land after AWT's own queued update.
+     * Mid-drag, AWT can re-resolve the monitor after WM_DPICHANGED and still find the old one, leaving the window with the
+     * old graphics configuration and density until it crosses monitors again. Runs before AWT sees the message, so the
+     * check is posted twice to land after AWT's own queued update.
      */
     private fun reconcileScale(hWnd: HWND) {
         EventQueue.invokeLater { EventQueue.invokeLater { checkScale(hWnd) } }

@@ -53,9 +53,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "Metrolist"
 
-// Fork: the shipped version is "<upstream appVersion>+<fork/custom-version.txt>", exposed to build scripts as
-// gradle.extra["appVersion"]. gradle.properties stays upstream's so syncs never conflict on it, and the custom
-// part survives every upstream bump. -PappVersion=... still wins (used as the upstream part).
+// Fork: gradle.properties stays upstream's so syncs never conflict; the custom part lives in fork/custom-version.txt.
 run {
     val customVersion = file("fork/custom-version.txt").takeIf { it.isFile }?.readText()?.trim().orEmpty()
     val upstream =

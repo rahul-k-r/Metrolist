@@ -135,7 +135,6 @@ fun PlayerContentColumn(
     }
 }
 
-/** Where the fullscreen player's click-to-close area starts and, when content with its own taps follows, ends. */
 internal class EmptyControlsTapArea {
     var viewport: LayoutCoordinates? = null
     var actionRow: LayoutCoordinates? = null
@@ -143,10 +142,7 @@ internal class EmptyControlsTapArea {
     var onClose: () -> Unit = {}
 }
 
-/**
- * Closes the player on a tap no control consumed, from the top of the action buttons down to [EmptyControlsTapArea.end]
- * or the bottom. Apply it before any scroll modifier so positions are measured in the visible area.
- */
+/** Apply before any scroll modifier so positions are measured in the visible area. */
 internal fun Modifier.closeOnEmptyControlsTap(
     area: EmptyControlsTapArea,
     onClose: (() -> Unit)?,

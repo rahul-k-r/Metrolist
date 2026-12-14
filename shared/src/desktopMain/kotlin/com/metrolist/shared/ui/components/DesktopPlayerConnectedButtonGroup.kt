@@ -373,8 +373,7 @@ fun DesktopPlayerConnectedButtonGroup(
                                     modifier =
                                         Modifier
                                             .navigationPopupSource()
-                                            // fork: a disabled button doesn't consume taps; keep them from reaching
-                                            // what is behind it, such as the fullscreen player's click-to-close area.
+                                            // fork: a disabled button doesn't consume taps, which would reach the fullscreen player's click-to-close.
                                             .then(if (action.enabled) Modifier else Modifier.pointerInput(Unit) { detectTapGestures {} })
                                             .height(height)
                                             .then(

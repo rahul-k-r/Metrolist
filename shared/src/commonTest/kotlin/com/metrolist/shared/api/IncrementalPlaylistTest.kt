@@ -244,7 +244,6 @@ class IncrementalPlaylistTest {
             }
         }
 
-    /** A mix such as Replay Mix can answer a continuation with the same token again; that ends paging, it is not a failure. */
     @Test
     fun repeatedContinuationTokenEndsPagingInsteadOfFailing() =
         runBlocking {

@@ -1,12 +1,6 @@
 package com.metrolist.desktop.utils
 
-/**
- * The tray library reports only single clicks, so a double click is two clicks inside [intervalMs]. The first
- * click is held back for that interval; a second one cancels it and runs [onDouble] instead.
- *
- * [schedule] runs a task after a delay and returns a canceller. The gate never trusts the canceller's result:
- * a task that already started still checks, under the lock, that it is the click still pending.
- */
+/** The canceller's result is not trusted: a started task rechecks under the lock that its click is still pending. */
 internal class TrayClickGate(
     private val intervalMs: () -> Long,
     private val schedule: (delayMs: Long, task: () -> Unit) -> () -> Boolean,

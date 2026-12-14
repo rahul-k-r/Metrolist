@@ -11,20 +11,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Plays, queues next or appends what the user picks in the tray, without opening the app. */
 internal object TrayPlaylistPlayer {
     const val MODE_PLAY = 0
     const val MODE_PLAY_NEXT = 1
     const val MODE_ADD_TO_QUEUE = 2
 
-    /** [startFrom] is the song a fresh queue begins with; [songs] is everything the queue receives. */
     fun apply(
         songs: List<SongItem>,
         mode: Int,
         startFrom: SongItem? = songs.firstOrNull(),
     ) {
         val first = startFrom ?: return
-        // With nothing queued there is nothing to go next to or after, so every mode starts a fresh queue.
         val fresh = mode == MODE_PLAY || PlayerState.queue.items.value.isEmpty()
         when {
             fresh -> PlayerState.playTrack(first, songs)
@@ -33,7 +30,6 @@ internal object TrayPlaylistPlayer {
         }
     }
 
-    /** A single song from the recently played list; a fresh queue gets the whole list so playback continues through it. */
     fun applySong(
         song: SongItem,
         recent: List<SongItem>,
@@ -51,7 +47,7 @@ internal object TrayPlaylistPlayer {
         mode: Int,
     ) {
         AppState.scope.launch(Dispatchers.IO) {
-            // The same loader the playlist menus use, so a long playlist or mix arrives complete, not as its first page.
+            // The menus' loader, so a long playlist or mix arrives complete, not as its first page.
             val songs =
                 try {
                     loadMediaSongs(LibraryContentState.playlistItemFor(playlist), emptyList()).filterNot { it.isUnavailable }

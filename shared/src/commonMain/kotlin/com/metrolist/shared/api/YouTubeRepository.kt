@@ -1206,8 +1206,7 @@ class YouTubeRepository(
             sections.getOrPut(inheritedTitle) { mutableListOf() }.addAll(items)
         }
         val seen = page.seen + branch.token
-        // A mix (e.g. Replay Mix) can hand back a token we already followed. That means "no new page", not a failure:
-        // `pending` below already drops seen tokens, so paging still ends and the songs loaded so far are kept.
+        // A mix (e.g. Replay Mix) can repeat a token; that ends paging rather than failing, and `pending` below drops it.
         if (parsed.continuationBranches.any { it.token in seen }) Logger.w(TAG, "Playlist continuation repeated a token; stopping that branch")
         val pending =
             (
@@ -2678,12 +2677,7 @@ class YouTubeRepository(
     private val anonymousNextLock = SynchronizedObject()
     private var anonymousNextTube: InnerTube? = null
 
-    /**
-     * While incognito, /next (radio, autoplay, counterpart lookups) goes out without the account and
-     * with its own fresh visitor id, so it cannot shape the account's recommendations. The session is
-     * kept for the incognito run and dropped as soon as a request finds incognito off, so each run
-     * starts from a new visitor.
-     */
+    /** Incognito /next goes out without the account, under a visitor id fresh per incognito run. */
     private suspend fun nextTube(): InnerTube {
         if (!Settings.shared.hidesCurrentPlayback) {
             val stale = synchronized(anonymousNextLock) { anonymousNextTube.also { anonymousNextTube = null } }

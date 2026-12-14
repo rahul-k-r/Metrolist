@@ -1040,7 +1040,6 @@ internal fun LandscapePlayerContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // The group keeps its natural width; the pill takes whatever is left before the menu button.
                         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         PlayerConnectedButtonGroup(
                             onQueueClick = onOpenQueue,

@@ -8,10 +8,6 @@ internal data class DeviceSwitchAction(
     val label: String,
 )
 
-/**
- * The one transfer the notification button offers: back to this phone while playing elsewhere, otherwise to the
- * first connected peer. Null when there is nothing to switch to.
- */
 internal fun deviceSwitchAction(
     localDeviceId: String,
     sessionActive: Boolean,
@@ -20,7 +16,6 @@ internal fun deviceSwitchAction(
 ): DeviceSwitchAction? {
     if (localDeviceId.isEmpty()) return null
     if (sessionActive && sessionTargetId != null && sessionTargetId != localDeviceId) {
-        // The label states where it plays now; tapping it brings playback back to this phone.
         val target = peers.firstOrNull { it.id == sessionTargetId }
         return DeviceSwitchAction(localDeviceId, "Playing on ${target?.displayName() ?: "another device"}")
     }

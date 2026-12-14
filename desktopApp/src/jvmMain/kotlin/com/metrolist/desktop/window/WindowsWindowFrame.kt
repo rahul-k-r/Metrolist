@@ -374,14 +374,11 @@ val ExitFullscreenIcon: ImageVector =
             }
         }.build()
 
-// EDT only. Keeps each procedure reachable: a collected JNA callback crashes the process. The procedure references its
-// window, so an entry is never evicted; only the main window, which lives for the process, is registered.
+// A collected JNA callback crashes the process. Entries are never evicted (the procedure references its window), so only the main window is registered.
 private val windowsFrameProcedures = WeakHashMap<ComposeWindow, ComposeWindowProcedure>()
 
 private fun obtainWindowsFrameProcedure(window: ComposeWindow): ComposeWindowProcedure =
     windowsFrameProcedures.getOrPut(window) {
-        // The custom frame removes the native title bar, so until the full UI takes over the top band drags the window
-        // and opens the system menu.
         ComposeWindowProcedure(
             window = window,
             hitTest = { _, y ->
@@ -392,11 +389,7 @@ private fun obtainWindowsFrameProcedure(window: ComposeWindow): ComposeWindowPro
         )
     }
 
-/**
- * Installs the custom frame and the transparent Skia layer before the main window is first shown. Installing them
- * after the startup screen changed the client area and Skia surface on screen, which showed background along the
- * bottom and right edges until the content caught up.
- */
+// Must run before the first show: installing after the startup screen showed background along the bottom and right edges.
 internal fun prepareWindowsWindowFrame(window: ComposeWindow) {
     if (!OsUtil.isWindows || !isWindows10OrLater()) return
     runCatching {
@@ -1011,11 +1004,9 @@ fun FrameWindowScope.WindowsMiniPlayerWindowFrame(
         window.findSkiaLayer()?.transparency = true
     }
 
-    // No ComposeWindowProcedure here: it extends the DWM frame into the client area and applies a Mica backdrop, which
-    // paints an opaque sheet behind the window and defeats the transparent (and translucent) miniplayer.
+    // No ComposeWindowProcedure: its Mica backdrop paints an opaque sheet behind the transparent miniplayer.
     LaunchedEffect(window) {
         val handle = window.windowHandle
-        // Without a peer there is nothing to restyle, and a null handle would make the calls below silent no-ops.
         if (handle == 0L) return@LaunchedEffect
         val hwnd = HWND(Pointer(handle))
         val user32 = User32Extend.instance ?: return@LaunchedEffect

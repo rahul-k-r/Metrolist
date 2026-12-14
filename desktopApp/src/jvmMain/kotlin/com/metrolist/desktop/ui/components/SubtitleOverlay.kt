@@ -69,18 +69,14 @@ fun SubtitleOverlay(
     onOffsetChange: (IntOffset) -> Unit,
     modifier: Modifier = Modifier,
     bottomPadding: Dp = 120.dp,
-    // Space at the bottom the box is kept out of, e.g. the video controls while shown; it may lift the box above
-    // bottomPadding. The offset itself is kept, so the box returns to where it was put once the space frees up.
     reservedBottom: Dp = MinBottomGap,
     onGestureActiveChange: (Boolean) -> Unit = {},
 ) {
     val latestOffset by rememberUpdatedState(offset)
     val latestOnOffsetChange by rememberUpdatedState(onOffsetChange)
-    // A resize in progress; committed to the subtitle text size setting when the gesture ends.
     var liveTextSize by remember { mutableStateOf<Float?>(null) }
     val textSize = liveTextSize ?: Settings.shared.subtitleTextSize
     var hoverEdge by remember { mutableStateOf<ResizeEdge?>(null) }
-    // The box clears the reserved bottom: video controls drawn over it would take every click and leave it stuck.
     var area by remember { mutableStateOf(IntSize.Zero) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     val maxDownPx = with(LocalDensity.current) { (bottomPadding - reservedBottom).roundToPx() }
@@ -145,7 +141,6 @@ fun SubtitleOverlay(
         ) {
             Box {
                 SubtitleSurface(currentLine, lineEndTime, textSize, lyricsPositionState)
-                // fork: the move/resize layer sits above the caption, so the lyric text never takes the pointer.
                 Box(
                     Modifier
                         .matchParentSize()
@@ -232,10 +227,6 @@ private val MouseMoveSlop = 3.dp
 private val MinBottomGap = 16.dp
 private val MoveCursor = PointerIcon(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR))
 
-/**
- * Keeps the bottom-centre-anchored box inside [area]; [maxDown] is how far below the anchor it may go, negative to
- * hold it above. Sizes are zero until measured.
- */
 private fun clampSubtitleOffset(
     offset: IntOffset,
     area: IntSize,
@@ -248,7 +239,6 @@ private fun clampSubtitleOffset(
     return IntOffset(offset.x.coerceIn(-maxX, maxX), offset.y.coerceIn(minY, maxOf(maxDown, minY)))
 }
 
-/** Which side of the caption box a pointer is on: -1 left/top, 1 right/bottom, 0 neither. */
 private data class ResizeEdge(
     val x: Int,
     val y: Int,
@@ -289,10 +279,6 @@ private fun resizeEdgeAt(
     return if (x == 0 && y == 0) null else ResizeEdge(x, y)
 }
 
-/**
- * Mouse: drag inside to move, drag an edge or corner to resize. Touch: hold then drag to move, pinch to resize.
- * Runs in the initial pass so the caption content never takes the gesture away from the box.
- */
 private fun Modifier.subtitleBoxGestures(
     layer: LayerPosition,
     onActiveChange: (Boolean) -> Unit,
@@ -346,9 +332,7 @@ private suspend fun AwaitPointerEventScope.boxGesture(
     if (down.type != PointerType.Touch) {
         val edge = resizeEdgeAt(down.position, size, ResizeEdgeWidth.toPx())
         if (edge == null) {
-            // A move once past a mouse-sized slop, so a plain click still reaches the video; the touch slop is so
-            // large on a short caption that a drag looked dead. Tracked in the initial pass and claimed there, so no
-            // other handler can take the drag away first.
+            // Mouse-sized slop: the touch slop is so large on a short caption that a drag looked dead.
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: return
@@ -369,13 +353,11 @@ private suspend fun AwaitPointerEventScope.boxGesture(
         drag(down.id) { change ->
             val travelled = layer.inWindow(change.position) - downInWindow
             change.consume()
-            // The dragged edge follows the pointer: grow by its outward travel over the box extent.
             val ratioX = if (edge.x != 0) (box.width + travelled.x * edge.x) / box.width.toFloat() else 0f
             val ratioY = if (edge.y != 0) (box.height + travelled.y * edge.y) / box.height.toFloat() else 0f
             val newSize = (startSize * maxOf(ratioX, ratioY)).coerceIn(SubtitleTextSizeRange)
             val ratio = newSize / startSize
             onTextSizeChange(newSize)
-            // The box is centred horizontally and bottom-anchored; shift it so the opposite edge stays put.
             val shiftX = if (edge.x != 0) edge.x * box.width * (ratio - 1f) / 2f else 0f
             val shiftY = if (edge.y == 1) box.height * (ratio - 1f) else 0f
             onOffsetChange(IntOffset(startOffset.x + shiftX.roundToInt(), startOffset.y + shiftY.roundToInt()))
@@ -383,7 +365,6 @@ private suspend fun AwaitPointerEventScope.boxGesture(
         return
     }
 
-    // Touch: a second finger starts a pinch; holding still starts a move; moving early lets the touch go.
     var pinching = false
     val interrupted =
         withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -419,10 +400,7 @@ private suspend fun AwaitPointerEventScope.boxGesture(
     }
 }
 
-/**
- * Moves the box to [start] plus the pointer's travel since [downInWindow]. Several pointer events can arrive per
- * frame, before the offset state recomposes, so each step works from the start rather than the last committed offset.
- */
+// Several pointer events can arrive per frame before the offset recomposes, so each step works from [start].
 private suspend fun AwaitPointerEventScope.moveUntilRelease(
     pointerId: PointerId,
     start: IntOffset,
@@ -440,10 +418,7 @@ private suspend fun AwaitPointerEventScope.moveUntilRelease(
     }
 }
 
-/**
- * Where the gesture layer sits in the window. Pointer positions are local to the layer, which moves and grows with
- * the box during the gesture, so travel is measured in window space or it shrinks by the box's own movement.
- */
+// Pointer positions are local to a layer that moves with the box, so travel is measured in window space.
 private class LayerPosition {
     var coordinates: LayoutCoordinates? = null
 

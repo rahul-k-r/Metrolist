@@ -24,7 +24,7 @@ class FloatingLyricsWindowsInteropTest {
 
     @Test
     fun clickThroughAddsAndRemovesOnlyItsOwnBits() {
-        val base = 0x00000008 // some unrelated style bit
+        val base = 0x00000008
         val on = clickThroughExStyle(base, enabled = true)
         assertEquals(base or 0x20 or 0x80000, on)
         // Layered stays: the window may have been layered before click-through was requested.

@@ -6,11 +6,8 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
- * One unit of ffmpeg-touching work running on a pooled thread.
- *
- * The bundled ffmpeg natives register a thread-exit hook that frees memory it did not allocate, so any thread that
- * has used ffmpeg and then ends aborts the process with heap corruption (0xc0000374). Workers therefore come from a
- * pool whose threads never time out: idle ones are reused instead of exiting.
+ * The bundled ffmpeg natives free memory they did not allocate in a thread-exit hook, so a thread that used ffmpeg
+ * and then ends aborts the process with heap corruption (0xc0000374). Pool threads therefore never time out.
  */
 internal class FfmpegWorker {
     private val done = CountDownLatch(1)
@@ -25,7 +22,6 @@ internal class FfmpegWorker {
 
     fun join() = done.await()
 
-    /** Waits up to [millis]; returns without throwing when the worker is still running. */
     fun join(millis: Long) {
         done.await(millis, TimeUnit.MILLISECONDS)
     }

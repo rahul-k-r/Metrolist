@@ -73,11 +73,7 @@ internal class DesktopQueueTransitions(
         pendingEof = false
     }
 
-    /**
-     * A seek moves within the same track, so the next track prepared during the lead-in stays valid. Dropping it
-     * would force a re-resolve that cannot finish when the seek lands in the last seconds. Only a fade already
-     * running is abandoned, since its outgoing position is no longer meaningful.
-     */
+    /** The prepared next track stays valid: dropping it would force a re-resolve that cannot finish in the last seconds. */
     fun onSeek() {
         if (isCrossfading) cancel()
     }
@@ -225,7 +221,7 @@ internal class DesktopQueueTransitions(
         combine(player.currentPosition, player.duration, player.playbackSpeed, player.isPlaying) { position, duration, speed, playing ->
             playing && desktopRemainingOutputMs(position, duration, speed) <= fadeDurationMs
         }.first { it }
-        // Checked again here: the preload, and this wait, can start well before the fade, e.g. before video opened.
+        // The preload and this wait can start well before the fade, e.g. before video opened.
         if (!crossfadeAllowed() || !allowed() || !hasCurrentTarget() || preloadToken != token || !player.isPreloadedNextActive(token)) {
             player.setCrossfadeSampling(null)
             return

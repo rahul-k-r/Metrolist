@@ -256,7 +256,7 @@ class DeviceConnectManager
         // Guarded by stateMutex; duplicate sockets represent one playback participant.
         private val playbackPeers = mutableSetOf<String>()
 
-        // Guarded by stateMutex; peers that advertised data-sync support.
+        // Guarded by stateMutex.
         private val dataPeers = mutableSetOf<String>()
         private val _dataPeerIds = MutableStateFlow<Set<String>>(emptySet())
         private val _dataMessages = MutableSharedFlow<Pair<String, ByteArray>>(extraBufferCapacity = 16)
@@ -265,7 +265,6 @@ class DeviceConnectManager
             _dataPeerIds.value = dataPeers.toSet()
         }
 
-        /** Sends app data to one connected peer that supports it; false when it cannot be delivered. */
         internal suspend fun sendData(
             deviceId: String,
             bytes: ByteArray,

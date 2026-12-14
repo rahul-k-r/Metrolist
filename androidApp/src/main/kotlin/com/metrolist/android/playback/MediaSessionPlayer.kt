@@ -89,11 +89,7 @@ private fun SongItem.toMediaItem(
                 .build(),
         ).build()
 
-/**
- * A multipoint headset answers a "playing" phone that streams no audio with a bare Pause. While this device only
- * follows another one that Pause would be forwarded to the real player, so it is dropped here. Play/pause toggles and
- * the notification's own controls are unaffected.
- */
+/** A multipoint headset sends a bare Pause to a phone it thinks is playing; while following, forwarding it would pause the real player. */
 internal fun isFollowerHeadsetPause(
     following: Boolean,
     keyCode: Int,
@@ -369,7 +365,6 @@ class MediaSessionPlayer(
     private val automotivePlaybackRequestGate: AutomotivePlaybackRequestGate? = null,
     private val isAutomotiveSongBlocked: (SongItem) -> Boolean = { it.isUnavailable || BlockedContent.isBlocked(it) },
     private val isDeviceConnectFollowing: () -> Boolean = { false },
-    // Emits whenever [isDeviceConnectFollowing] may have changed, so the published state is refreshed.
     private val deviceConnectFollowingChanges: Flow<Boolean> = MutableStateFlow(false),
     private val deviceConnectInterceptor: (DcPlaybackCommand, MusicQueueSnapshot?) -> Boolean = { _, _ -> false },
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
@@ -502,7 +497,6 @@ class MediaSessionPlayer(
                 .collect { publishPlaybackState() }
         }
         scope.launch {
-            // The first emission is the current value, not a change.
             deviceConnectFollowingChanges.distinctUntilChanged().drop(1).collect {
                 // A volume set while following another device must not carry over to the next one.
                 followingVolume = null
@@ -733,9 +727,7 @@ class MediaSessionPlayer(
         if (playWhenReady) play() else pause()
     }
 
-    // The real state is always reported so the notification controls the device that is playing. While mirroring, the
-    // session is declared remote (see getDeviceInfo) so it does not take Android's media-button slot, which is what the
-    // Bluetooth stack reads when a multipoint headset decides which source is active.
+    // While mirroring the session is declared remote (see getDeviceInfo) so it does not take the media-button slot a multipoint headset reads.
     override fun getPlayWhenReady(): Boolean = remotePlaybackState?.value?.takeIf { it.isConnected }?.isPlaying ?: musicPlayer.wantsPlayback
 
     override fun setRepeatMode(repeatMode: Int) {
@@ -873,7 +865,6 @@ class MediaSessionPlayer(
         return buildUpon().setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER).build()
     }
 
-    // Reuses one decorated instance per source item so controllers do not see a new item on every read.
     private fun MediaItem.withEmbeddedArtwork(): MediaItem {
         val bytes = embeddedArtwork?.takeIf { it.first == musicPlayer.currentSong.value?.thumbnail }?.second ?: return this
         decoratedItem?.takeIf { it.first === this && it.second === bytes }?.let { return it.third }

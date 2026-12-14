@@ -873,7 +873,6 @@ class MusicPlayer(
             if (pendingPlaybackIntent != null) pendingPlaybackIntent = false
             val player = audioPlayer
             if (playPauseFadeApplies(player)) {
-                // The pause lands when the ramp ends, unless a resume reverses it first.
                 runPauseFade(player, 0f) {
                     synchronized(playerLock) {
                         // A resume that raced the end of the ramp has already retargeted it to 1.

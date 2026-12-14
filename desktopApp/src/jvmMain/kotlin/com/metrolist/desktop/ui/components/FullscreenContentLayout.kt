@@ -96,7 +96,6 @@ fun FullscreenContentLayout(
         animationSpec = tween(450, easing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)),
         label = "lyricsFraction",
     )
-    // Clicking empty control space leaves window fullscreen as well as the expanded player.
     val closeFromEmptyControls = {
         if (PlayerState.isFullscreen || UiState.isNativeFullscreen) toggleWindowFullscreen()
         closeExpandedPlayer()
@@ -208,7 +207,6 @@ fun FullscreenContentLayout(
                         Box(
                             modifier =
                                 Modifier
-                                    // The lyrics keep their own taps; the close area stops above them.
                                     .onGloballyPositioned { tapArea.end = it }
                                     .fillMaxWidth()
                                     .padding(horizontal = 24.dp)

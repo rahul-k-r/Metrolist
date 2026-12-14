@@ -114,7 +114,7 @@ object ComposeTrayManager {
         windowState = mainWindowState
         this.mainWindow = mainWindow
         this.mainTaoWindow = mainTaoWindow
-        // A window started hidden has no peer yet, so "not displayable" does not mean disposed until it has been shown once.
+        // A window started hidden has no peer yet, so "not displayable" is not "disposed" until first shown.
         neverShown = !isWindowVisible.value
         this.onQuit = onQuit
         trayDisposed = CompletableDeferred()
@@ -220,7 +220,7 @@ object ComposeTrayManager {
         val strShowFloatingLyrics = stringResource(Res.string.tray_show_floating_lyrics)
         val strHideMiniplayer = stringResource(Res.string.tray_hide_miniplayer)
         val strHideFloatingLyrics = stringResource(Res.string.tray_hide_floating_lyrics)
-        // The menu lambda is not a composable scope, so these are read here for the labels to follow the real state.
+        // The menu lambda is not a composable scope, so state is read here.
         val mainWindowShown = isWindowVisible.value
         val miniplayerOpen = PlayerState.showMiniplayer
         val floatingLyricsOpen = PlayerState.showFloatingLyrics
@@ -249,7 +249,6 @@ object ComposeTrayManager {
         val strTrayPlayMode = stringResource(Res.string.tray_play_mode)
         val strDevices = stringResource(Res.string.connected_devices)
         val strThisDevice = stringResource(Res.string.this_device)
-        // Re-read on every Device Connect change, so the submenu follows peers coming and going and transfers.
         val deviceState by DesktopDeviceConnect.manager.state.collectAsState()
         val syncState by DesktopDeviceConnect.manager.remote.state
             .collectAsState()
@@ -270,7 +269,7 @@ object ComposeTrayManager {
             }
         val tooltip = (if (isPlaying) playingText else pausedText) ?: "Metrolist"
 
-        // Click to play/pause: held back one double-click interval so a double click can open the app instead.
+        // Held back one double-click interval so a double click can open the app instead.
         val singleClick by rememberUpdatedState {
             runOnDesktopUiThread {
                 if (!isListenTogetherGuest && PlayerState.currentTrack != null) {

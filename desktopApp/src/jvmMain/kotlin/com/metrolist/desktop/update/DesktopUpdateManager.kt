@@ -61,7 +61,7 @@ object DesktopUpdateManager {
         withContext(Dispatchers.IO) {
             runCatching {
                 val releasesJson = getReleaseJson(RELEASES_URL)
-                // A crash offers prereleases and the nightly even on the stable channel, since one may already carry the fix.
+                // After a crash, prereleases count even on the stable channel: one may already carry the fix.
                 (
                     findUpdate(releasesJson, BuildConfig.APP_VERSION, includePrereleases = true)
                         ?: newNightly(parseReleases(releasesJson), confirm = false)
@@ -315,7 +315,6 @@ data class GitHubDesktopRelease(
         nightlyAsset?.takeIf { isNightly }?.downloadUrl
             ?: "https://github.com/rahul-k-r/Metrolist/releases/tag/$tagName"
 
-    /** Releases published without a Windows build (for example Android-only ones) are not updates for desktop. */
     val hasWindowsAsset: Boolean
         get() = assets.any { it.state == "uploaded" && it.name.contains("windows", ignoreCase = true) }
 
@@ -342,7 +341,6 @@ internal fun parseGitHubSHA256(value: String?): ByteArray {
     return digest.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 }
 
-/** Newest release above [currentVersion] with a Windows build. Prereleases count only when [includePrereleases] (crash recovery). */
 internal fun newestDesktopUpdate(
     releasesNewestFirst: List<GitHubDesktopRelease>,
     currentVersion: String,

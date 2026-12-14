@@ -1041,7 +1041,7 @@ private fun runDesktopApp(args: Array<String>) {
     DesktopBackupRestoreManager
         .applyPendingRestore(Settings.shared)
     val settings = Settings.shared
-    // fork: run-dev.cmd sets this so dev instances never write history or playback reports to the account.
+    // run-dev.cmd sets this so dev instances never write history or playback reports to the account.
     if (System.getenv("METROLIST_DEV_INCOGNITO") == "1") {
         settings.incognitoModeEnabled = true
         settings.incognitoActive = true
@@ -1316,7 +1316,6 @@ private fun runDesktopApp(args: Array<String>) {
     }
     val useSystemWindowFrame = Settings.shared.enableSystemWindowFrame
 
-    // Starting to the tray must never open a window: it stays hidden, and startup stops waiting for its first frame.
     val startHidden = Settings.shared.startMinimizedToTray && java.awt.SystemTray.isSupported()
     if (startHidden) {
         ComposeTrayManager.setWindowVisible(false)
@@ -1325,8 +1324,7 @@ private fun runDesktopApp(args: Array<String>) {
         startup.appFrame.complete(Unit)
     }
 
-    // Create its snapshot states before the background init and the first composition race to do it: Compose rejects
-    // states newer than its snapshot, and PlayerState's scrobbler reads them during composition.
+    // Created up front: Compose rejects states newer than its snapshot, and the scrobbler reads them during composition.
     ScrobbleSessions
     applicationScope.launch(Dispatchers.IO) { ThemeUtils.observeSystemTheme() }
     startupJob = applicationScope.launch { initializeBackend() }
@@ -1511,8 +1509,7 @@ private fun runDesktopApp(args: Array<String>) {
         }
 
         val appTitle = if (BuildConfig.DEBUG) "Metrolist Debug" else "Metrolist"
-        // PlayerState is created by initializeBackend on a background thread. Reading it before backendReady can see
-        // states newer than this composition's snapshot, which Compose rejects (a slow start such as a DB migration).
+        // PlayerState is built on a background thread; reading it before backendReady can hit states newer than this snapshot.
         val windowTitle =
             (if (backendReady) PlayerState.currentTrack else null)?.takeIf { it.title.isNotBlank() }?.let { track ->
                 val artists = track.artists.joinToString { it.displayName }
@@ -1554,8 +1551,7 @@ private fun runDesktopApp(args: Array<String>) {
                     AppLogger.info("Main", "Native Wayland backend active (Tao EGL)")
                 }
             }
-            // fork: wired before the loading gate. A window started hidden draws no frames, so its content does not
-            // recompose past the gate when the backend becomes ready; the tray could then neither show it nor quit.
+            // Wired before the loading gate: a hidden window draws no frames, so content behind the gate would never recompose.
             LaunchedEffect(awtFrame, taoWindow) {
                 ComposeTrayManager.initialize(windowState, awtFrame, taoWindow) {
                     shutdownApp { exitProcess(0) }
@@ -1570,8 +1566,7 @@ private fun runDesktopApp(args: Array<String>) {
                 // Hiding with no working system tray would leave the app unreachable.
                 if (startHidden) ComposeTrayManager.hideWindow()
             }
-            // Media controls, taskbar progress and link handling need the backend, not a drawn window: a window started
-            // hidden would hold them back until first shown.
+            // These need the backend, not a drawn window, so they must not wait for a hidden window to be shown.
             LaunchedEffect(awtFrame, taoWindow) {
                 startup.appFrame.await()
                 startup.backendReady.await()
@@ -1591,7 +1586,7 @@ private fun runDesktopApp(args: Array<String>) {
                 DesktopUrlHandler.onUiReady()
             }
             LaunchedEffect(Unit) {
-                // Marked albums/playlists cover the songs inside them; reload those once per start (also covers marks synced in).
+                // Also picks up marks synced in from another device.
                 startup.appFrame.await()
                 startup.backendReady.await()
                 withContext(Dispatchers.IO) {
@@ -1925,14 +1920,11 @@ private fun runDesktopApp(args: Array<String>) {
             }
         }
 
-        // Composed here, not inside the main window: a hidden (tray) main window gets no frame ticks, which froze the
-        // floating window's recomposition.
+        // Composed outside the main window: a hidden (tray) window gets no frame ticks, which froze these windows.
         if (integrationsReady && backendReady) {
             FloatingLyricsWindow()
         }
-        // Same reason: the miniplayer must open, close and update while the main window sits in the tray.
-        // These read PlayerState, so they also wait for backendReady: a hidden start completes appFrame at once, and
-        // composing before initializeBackend has created PlayerState's states crashes on reading them.
+        // backendReady guards reads of PlayerState's states, which a hidden start would otherwise compose before they exist.
         if (integrationsReady && backendReady && Settings.shared.desktopOnboardingComplete) {
             MiniplayerWindow()
         }

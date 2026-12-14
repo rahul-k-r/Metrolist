@@ -6,11 +6,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-/**
- * Discovery used to run only from the manager's maintenance loop (every ~5s, and a no-op while the playback port was
- * not yet attached or the peer not yet registered), so a controller that connected to an already-playing device sat
- * with no remote state, and therefore no mini player, until the next tick.
- */
+/** Regression: discovery ran only from the ~5s maintenance loop, so a fresh controller had no remote state until the next tick. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeviceConnectRemoteDiscoveryOnConnectTest {
     @Test

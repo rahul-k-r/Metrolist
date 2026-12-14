@@ -15,9 +15,6 @@ import java.awt.Window
 import java.lang.ref.Reference
 import java.util.concurrent.ConcurrentHashMap
 
-// Carbon hotkeys and AppKit window flags for macOS, bound with JNA. Only ever loaded on macOS.
-
-/** Carbon's `EventHotKeyID`: two 32-bit words, passed by value. */
 @Structure.FieldOrder("signature", "id")
 open class EventHotKeyID : Structure() {
     @JvmField var signature: Int = 0
@@ -73,8 +70,7 @@ internal interface CarbonLib : Library {
     ): Int
 }
 
-// objc_msgSend is one symbol that must be called with the signature of the method being sent, so each distinct
-// shape gets its own binding of the same symbol.
+// objc_msgSend must be called with the signature of the method sent, so each shape gets its own binding.
 internal interface ObjCPointerSend : Library {
     fun objc_getClass(name: String): Pointer?
 
@@ -131,7 +127,6 @@ private const val SHIFT_KEY = 0x200
 private const val OPTION_KEY = 0x800
 private const val CONTROL_KEY = 0x1000
 
-/** The Carbon modifier mask for [shortcut]; Meta is Command. */
 internal fun macModifiers(shortcut: FloatingLyricsShortcut): Int =
     (if (shortcut.meta) CMD_KEY else 0) or
         (if (shortcut.shift) SHIFT_KEY else 0) or
@@ -146,7 +141,6 @@ private val MAC_LETTER_CODES =
 private val MAC_DIGIT_CODES = intArrayOf(0x1D, 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19)
 private val MAC_FUNCTION_CODES = intArrayOf(0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F)
 
-/** ANSI virtual key code (`kVK_ANSI_*` / `kVK_F*`) for letters, digits and F1..F12. */
 internal fun macVirtualKey(key: String): Int? =
     when {
         key.length == 1 && key[0] in 'A'..'Z' -> MAC_LETTER_CODES[key[0] - 'A']
@@ -160,10 +154,7 @@ private val objc: ObjCPointerSend by lazy { Native.load("objc", ObjCPointerSend:
 private val objcLong: ObjCLongSend by lazy { Native.load("objc", ObjCLongSend::class.java) }
 private val dispatch: DispatchLib by lazy { Native.load("System", DispatchLib::class.java) }
 
-/**
- * macOS implementation of [registerGlobalHotkey]: a Carbon hotkey, which needs no Accessibility permission. Events
- * arrive on the AppKit main thread, which AWT already runs, so no event loop is started here.
- */
+// Carbon hotkey: needs no Accessibility permission, and events arrive on the main thread AWT already runs.
 internal fun registerMacHotkey(
     shortcut: FloatingLyricsShortcut,
     onPressed: () -> Unit,
@@ -200,7 +191,6 @@ internal fun registerMacHotkey(
     return GlobalHotkey {
         carbon.UnregisterEventHotKey(hotKeyRef.value)
         carbon.RemoveEventHandler(handlerRef.value)
-        // The native side holds the callback until it is removed above; keep it reachable until then.
         Reference.reachabilityFence(handler)
     }
 }
@@ -225,10 +215,7 @@ private fun runOnMainThread(block: () -> Unit) {
 
 private fun nsStringToKotlin(string: Pointer?): String? = string?.let { objc.objc_msgSend(it, objc.sel_registerName("UTF8String")) }?.getString(0)
 
-/**
- * Lets mouse input fall through [window] on macOS. AWT does not expose its NSWindow without opening JDK internals, so
- * the window is found among `[NSApp windows]` by its title, then `setIgnoresMouseEvents:` is sent on the main thread.
- */
+// AWT does not expose its NSWindow without opening JDK internals, so it is found by title.
 internal fun setMacClickThrough(
     window: Window,
     enabled: Boolean,

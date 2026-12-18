@@ -170,7 +170,7 @@ jobs:
       contents: read
     with:
       run-verification: false
-      x64-use-intel-runner: true
+      x64-use-intel-runner: false
       upload-artifact: true
       artifact-prefix: release-
     secrets: inherit

@@ -3,8 +3,18 @@ name: Reusable iOS Build
 on:
   workflow_call:
     inputs:
+      flex-scheduling:
+        description: Queue nightly builds on spare Blacksmith capacity
+        required: false
+        default: false
+        type: boolean
+      app-version:
+        description: Override the shared app version with nightly commit metadata
+        required: false
+        default: ''
+        type: string
       run-verification:
-        description: Run tests and launch checks, disabled only after the release gate succeeds
+        description: Run simulator tests separately from IPA packaging
         required: false
         default: true
         type: boolean
@@ -19,7 +29,7 @@ on:
         default: Metrolist-iOS-IPA
         type: string
       build-ipa:
-        description: Build the IPA for stable releases
+        description: Build the IPA for releases and nightlies
         required: false
         default: false
         type: boolean
@@ -189,6 +199,12 @@ jobs:
           mkdir -p ~/.gradle
           echo "org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
           echo "kotlin.daemon.jvmargs=-Xmx5g" >> ~/.gradle/gradle.properties
+
+      - name: Set nightly app version
+        if: inputs.app-version != ''
+        env:
+          APP_VERSION_OVERRIDE: ${{ inputs.app-version }}
+        run: echo "ORG_GRADLE_PROJECT_appVersion=$APP_VERSION_OVERRIDE" >> "$GITHUB_ENV"
 
       - name: Fingerprint Kotlin Native toolchain
         id: native-toolchain

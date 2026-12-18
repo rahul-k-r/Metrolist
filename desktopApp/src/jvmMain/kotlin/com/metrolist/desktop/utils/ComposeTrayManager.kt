@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.WindowState
 import com.metrolist.desktop.deviceconnect.DesktopDeviceConnect
 import com.metrolist.desktop.state.app.DesktopNavigation
@@ -25,6 +24,7 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.add_to_queue
 import com.metrolist.shared.generated.resources.clear_queue
 import com.metrolist.shared.generated.resources.connected_devices
+import com.metrolist.shared.generated.resources.logo
 import com.metrolist.shared.generated.resources.play_next
 import com.metrolist.shared.generated.resources.playlists
 import com.metrolist.shared.generated.resources.repeat_mode_all
@@ -54,7 +54,7 @@ import com.metrolist.shared.generated.resources.tray_unknown
 import com.metrolist.shared.generated.resources.tray_unknown_title
 import com.metrolist.shared.model.RepeatMode
 import com.metrolist.shared.settings.Settings
-import com.metrolist.shared.settings.displayName
+import com.metrolist.shared.settings.displayNames
 import com.metrolist.shared.ui.navigation.Screen
 import com.metrolist.shared.utils.OsUtil
 import dev.nucleusframework.window.tao.TaoWindow
@@ -64,6 +64,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import java.awt.Desktop
 import java.awt.Frame
@@ -74,7 +75,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.ui.window.Tray as StockTray
-import dev.nucleusframework.composenativetray.tray.api.Tray as NativeTray
+import dev.nucleusframework.tray.Tray as NativeTray
 
 private const val TRAY_RECENT_LIMIT = 8
 private const val TRAY_PLAYLIST_LIMIT = 15
@@ -168,11 +169,12 @@ object ComposeTrayManager {
             }
             window.isVisible = true
             if (OsUtil.isMac) {
-                runCatching {
-                    if (Desktop.isDesktopSupported()) {
-                        Desktop.getDesktop().requestForeground(true)
+                val _ =
+                    runCatching {
+                        if (Desktop.isDesktopSupported()) {
+                            Desktop.getDesktop().requestForeground(true)
+                        }
                     }
-                }
             }
             window.toFront()
             window.requestFocus()
@@ -205,8 +207,7 @@ object ComposeTrayManager {
         val currentTrack = PlayerState.currentTrack
         val isListenTogetherGuest = ListenTogetherState.isListenTogetherGuest()
 
-        @Suppress("DEPRECATION")
-        val icon = painterResource("logo.png")
+        val icon = painterResource(Res.drawable.logo)
 
         val strUnknownTitle = stringResource(Res.string.tray_unknown_title)
         val strUnknown = stringResource(Res.string.tray_unknown)
@@ -259,12 +260,12 @@ object ComposeTrayManager {
 
         val playingText =
             currentTrack?.let { track ->
-                val artistStr = track.artists.joinToString { it.displayName }.takeIf { it.isNotBlank() } ?: strUnknown
+                val artistStr = track.artists.displayNames().takeIf { it.isNotBlank() } ?: strUnknown
                 stringResource(Res.string.tray_tooltip_playing, track.title.takeIf { it.isNotBlank() } ?: strUnknownTitle, artistStr)
             }
         val pausedText =
             currentTrack?.let { track ->
-                val artistStr = track.artists.joinToString { it.displayName }.takeIf { it.isNotBlank() } ?: strUnknown
+                val artistStr = track.artists.displayNames().takeIf { it.isNotBlank() } ?: strUnknown
                 stringResource(Res.string.tray_tooltip_paused, track.title.takeIf { it.isNotBlank() } ?: strUnknownTitle, artistStr)
             }
         val tooltip = (if (isPlaying) playingText else pausedText) ?: "Metrolist"
@@ -299,7 +300,7 @@ object ComposeTrayManager {
 
         val currentArtistLabel =
             currentTrack?.let { track ->
-                val artistStr = track.artists.joinToString { it.displayName }.takeIf { it.isNotBlank() } ?: strUnknown
+                val artistStr = track.artists.displayNames().takeIf { it.isNotBlank() } ?: strUnknown
                 String.format(strTrayByTemplate, artistStr)
             }
         val currentArtistId = currentTrack?.artists?.firstOrNull { !it.id.isNullOrBlank() }?.id
@@ -391,7 +392,6 @@ object ComposeTrayManager {
                 )
             }
         } else {
-            // The Painter overload queries the native theme detector even for this static icon.
             val iconPath =
                 remember {
                     if (OsUtil.isWindows) {
@@ -400,6 +400,8 @@ object ComposeTrayManager {
                         IconResources.toTempFile("logo.png", ".png")
                     }
                 }
+            // The composable Nucleus overloads query the native theme detector without a fallback.
+            @Suppress("DEPRECATION")
             NativeTray(
                 iconPath = File(iconPath).toURI().toString(),
                 tooltip = tooltip,

@@ -94,6 +94,7 @@ open class DesktopLyricsState internal constructor(
     private var lyricsRequestId = 0L
     private var lyricsRequestKey: List<Any?>? = null
     private var lyricsRequestCacheOnly = false
+    private var manuallyRequestedLyricsSongId: String? = null
     private var lyricsMissExpiresAt: Long? = null
 
     private val defaultLyricsOrder = LyricsProvider.userConfigurable
@@ -152,6 +153,7 @@ open class DesktopLyricsState internal constructor(
         translationProgress = LyricsTranslationProgress()
         manualAiTranslationEnabled = false
         currentLyricsSongId = null
+        manuallyRequestedLyricsSongId = null
         isLyricsLoading = false
         currentLyricsProvider = null
         currentLyricsOffsetMs = 0
@@ -169,6 +171,20 @@ open class DesktopLyricsState internal constructor(
         if (showLyrics && currentLyrics == null && !isLyricsLoading) {
             currentTrack()?.let(::fetchLyrics)
         }
+    }
+
+    internal fun fetchMiniplayerLyrics(
+        song: SongItem,
+        cacheOnly: Boolean,
+    ) {
+        // An automatic fetch clears the picker, even after its results have loaded.
+        if (providerSearch != null) return
+        if (manuallyRequestedLyricsSongId == song.id &&
+            (lyricsFetchJob?.isActive == true || !currentLyrics.isNullOrBlank())
+        ) {
+            return
+        }
+        fetchLyrics(song, cacheOnly = cacheOnly)
     }
 
     fun fetchLyrics(
@@ -216,6 +232,7 @@ open class DesktopLyricsState internal constructor(
             return
         }
         lyricsRequestKey = requestKey
+        manuallyRequestedLyricsSongId = song.id.takeIf { isCustomQuery }
         lyricsRequestCacheOnly = cacheOnly
         lyricsMissExpiresAt = null
         val requestId = ++lyricsRequestId
@@ -474,6 +491,7 @@ open class DesktopLyricsState internal constructor(
         song: SongItem,
         result: LyricsProviderResult,
     ) {
+        manuallyRequestedLyricsSongId = song.id
         lyricsRequestCacheOnly = false
         lyricsMissExpiresAt = null
         val requestId = ++lyricsRequestId
@@ -547,6 +565,7 @@ open class DesktopLyricsState internal constructor(
         song: SongItem,
         lyricsText: String,
     ) {
+        manuallyRequestedLyricsSongId = song.id
         lyricsRequestCacheOnly = false
         lyricsMissExpiresAt = null
         val requestId = ++lyricsRequestId

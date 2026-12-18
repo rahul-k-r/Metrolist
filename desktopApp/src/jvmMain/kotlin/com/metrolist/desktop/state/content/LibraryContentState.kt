@@ -74,9 +74,15 @@ object LibraryContentState {
                     files.filter { states[it.songId] == DownloadState.DOWNLOADED }.associate { it.songId to it.downloadDate }
                 },
         )
-    var librarySections by mutableStateOf<Map<String, List<YTItem>>>(emptyMap())
+    var libraryItems by mutableStateOf<List<YTItem>>(emptyList())
         private set
     var libraryAlbums by mutableStateOf<List<AlbumItem>>(emptyList())
+        private set
+    var downloadedSongs by mutableStateOf<List<SongItem>>(emptyList())
+        private set
+    var downloadedAlbums by mutableStateOf<List<AlbumItem>>(emptyList())
+        private set
+    var downloadedCollectionSongIds by mutableStateOf<Map<String, List<String>>>(emptyMap())
         private set
     var userPlaylists by mutableStateOf<List<UserPlaylist>>(emptyList())
         private set
@@ -101,6 +107,9 @@ object LibraryContentState {
                 unfilteredLibraryItems = state.items
                 unfilteredLibraryAlbums = state.albums
                 applyBlockedContentFilter()
+                downloadedSongs = state.downloadedSongs
+                downloadedAlbums = state.downloadedAlbums
+                downloadedCollectionSongIds = state.downloadedCollectionSongIds
                 isLibraryLoading = state.isLoading || state.isRefreshing
                 libraryError = state.error
             }
@@ -215,7 +224,7 @@ object LibraryContentState {
     }
 
     private fun applyBlockedContentFilter() {
-        librarySections = mapOf("Library" to BlockedContent.filterItems(unfilteredLibraryItems))
+        libraryItems = BlockedContent.filterItems(unfilteredLibraryItems)
         libraryAlbums = BlockedContent.filterItems(unfilteredLibraryAlbums).filterIsInstance<AlbumItem>()
     }
 

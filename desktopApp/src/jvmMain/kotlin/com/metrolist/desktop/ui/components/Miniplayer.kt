@@ -3,7 +3,7 @@
  * Licensed under GPL-3.0 | See git history for contributors
  */
 
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 
 package com.metrolist.desktop.ui.components
 
@@ -42,8 +42,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderColors
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -57,12 +61,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -94,6 +101,8 @@ import com.metrolist.desktop.window.DesktopWindow
 import com.metrolist.desktop.window.WindowVisibility
 import com.metrolist.desktop.window.WindowsMiniPlayerWindowFrame
 import com.metrolist.desktop.window.asComposeFrameWindowScope
+import com.metrolist.desktop.window.hyprlandCommandSocket
+import com.metrolist.desktop.window.pinHyprlandMiniplayer
 import com.metrolist.desktop.window.setWindowClickThrough
 import com.metrolist.desktop.window.setWindowHiddenFromCapture
 import com.metrolist.shared.generated.resources.Res
@@ -107,12 +116,15 @@ import com.metrolist.shared.generated.resources.floating_lyrics_translucent
 import com.metrolist.shared.generated.resources.hide_queue
 import com.metrolist.shared.generated.resources.loading
 import com.metrolist.shared.generated.resources.miniplayer
+import com.metrolist.shared.generated.resources.mute
 import com.metrolist.shared.generated.resources.next
 import com.metrolist.shared.generated.resources.no_track_playing
 import com.metrolist.shared.generated.resources.pause
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.previous
 import com.metrolist.shared.generated.resources.show_queue
+import com.metrolist.shared.generated.resources.unmute
+import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.model.isLive
 import com.metrolist.shared.model.previewThumbnailUrl
 import com.metrolist.shared.settings.PlayerBackgroundStyle
@@ -160,6 +172,15 @@ internal fun keepVerticallyOnScreen(
 fun MiniplayerWindow() {
     if (!PlayerState.showMiniplayer) return
 
+    val miniplayerTitle = stringResource(Res.string.miniplayer)
+    val pinOnOpen = remember { Settings.shared.pinMiniplayerOnHyprland }
+    val hyprlandSocket = remember { hyprlandCommandSocket() }
+    if (pinOnOpen && hyprlandSocket != null) {
+        LaunchedEffect(hyprlandSocket, miniplayerTitle) {
+            pinHyprlandMiniplayer(hyprlandSocket, miniplayerTitle)
+        }
+    }
+
     val isFocusMode = PlayerState.miniplayerFocusMode
     var showQueue by remember { mutableStateOf(false) }
     var queueHeight by remember { mutableStateOf(MiniplayerDefaultQueueHeight) }
@@ -190,7 +211,7 @@ fun MiniplayerWindow() {
 
     DesktopWindow(
         onCloseRequest = { PlayerState.showMiniplayer = false },
-        title = stringResource(Res.string.miniplayer),
+        title = miniplayerTitle,
         resizable = false,
         visible = true,
         undecorated = true,
@@ -787,6 +808,19 @@ private fun FocusModeMiniplayer(
                                 }
                             }
                         }
+
+                        Spacer(Modifier.height(8.dp))
+
+                        MiniplayerVolume(
+                            iconTint = Color.White,
+                            sliderColors =
+                                SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = Color.White,
+                                    inactiveTrackColor = Color.White.copy(alpha = 0.3f),
+                                ),
+                            modifier = Modifier.width(200.dp),
+                        )
                     }
 
                     MiniplayerProgress(
@@ -802,6 +836,81 @@ private fun FocusModeMiniplayer(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MiniplayerVolume(
+    iconTint: Color,
+    sliderColors: SliderColors,
+    modifier: Modifier = Modifier,
+) {
+    val volume = PlayerState.volume
+    val volumeLabel = stringResource(Res.string.volume)
+    val sliderInteraction = remember { MutableInteractionSource() }
+    val sliderState = rememberSliderState(value = volume)
+    sliderState.value = volume
+    Row(
+        modifier.onPointerEvent(PointerEventType.Scroll) { event ->
+            val delta =
+                event.changes
+                    .firstOrNull()
+                    ?.scrollDelta
+                    ?.y ?: 0f
+            PlayerState.setVolumeLevel(PlayerState.volume - delta * 0.05f)
+            event.changes.forEach { it.consume() }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = {
+                if (volume > 0f) {
+                    PlayerState.previousVolume = volume
+                    PlayerState.setVolumeLevel(0f)
+                } else {
+                    PlayerState.setVolumeLevel(PlayerState.previousVolume)
+                }
+            },
+            modifier = Modifier.size(32.dp),
+            shapes = IconButtonDefaults.shapes(),
+        ) {
+            Icon(
+                when {
+                    volume > 0.66f -> MetrolistIcons.AutoMirrored.Filled.VolumeUp
+                    volume > 0f -> MetrolistIcons.AutoMirrored.Filled.VolumeDown
+                    else -> MetrolistIcons.AutoMirrored.Filled.VolumeOff
+                },
+                stringResource(if (volume > 0f) Res.string.mute else Res.string.unmute),
+                modifier = Modifier.size(18.dp),
+                tint = iconTint,
+            )
+        }
+        Slider(
+            state = sliderState,
+            onValueChange = PlayerState::setVolumeLevel,
+            colors = sliderColors,
+            interactionSource = sliderInteraction,
+            thumb = {
+                SliderDefaults.Thumb(
+                    interactionSource = sliderInteraction,
+                    colors = sliderColors,
+                    thumbSize = DpSize(4.dp, 20.dp),
+                )
+            },
+            track = {
+                SliderDefaults.Track(
+                    sliderState = it,
+                    modifier = Modifier.height(6.dp),
+                    colors = sliderColors,
+                    drawStopIndicator = null,
+                )
+            },
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .height(32.dp)
+                    .semantics { contentDescription = volumeLabel },
+        )
     }
 }
 

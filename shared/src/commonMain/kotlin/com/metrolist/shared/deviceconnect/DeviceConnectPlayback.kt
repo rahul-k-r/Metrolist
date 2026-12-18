@@ -103,6 +103,9 @@ data class DcPlaybackCommand(
     val successorIndex: Int? = null,
     val recommendationsLocked: Boolean = false,
     val sleepTimer: DcSleepTimer? = null,
+    val preventDuplicates: Boolean = false,
+    val songsOnly: Boolean = false,
+    val promoteSuggestion: Boolean = false,
 )
 
 @Serializable
@@ -132,6 +135,8 @@ data class DcLocalPlaybackState(
     val recommendationsLocked: Boolean = false,
     /** The device's own timer even while following; the session tracks it apart from the canonical state. */
     val sleepTimer: DcSleepTimer? = null,
+    val canExtendQueue: Boolean = false,
+    val playbackError: DcSyncError? = null,
 )
 
 /** The target device's playback at one instant; [playback] position is valid at [anchorTimeMs] on the target's clock. */
@@ -166,9 +171,13 @@ data class DcSyncState(
 )
 
 interface DeviceConnectPlaybackPort {
+    fun onRemoteSelection() = Unit
+
     fun onExplicitRadioRequest() = Unit
 
     val canStartDefaultPlayback: Boolean get() = true
+
+    val canExtendFiniteQueue: Boolean get() = false
 
     suspend fun snapshot(): DcLocalPlaybackState
 
@@ -200,7 +209,11 @@ interface DeviceConnectPlaybackPort {
     /** Display only; the playing device runs the timer. */
     suspend fun showControllerSleepTimer(timer: DcSleepTimer?) = Unit
 
-    suspend fun extendQueue(shouldCommit: () -> Boolean): DcLocalPlaybackState? = null
+    /** Call [acceptCandidate] before consuming suggestions or changing the queue, then recheck [shouldCommit]. */
+    suspend fun extendQueue(
+        shouldCommit: () -> Boolean,
+        acceptCandidate: (DcLocalPlaybackState) -> Boolean,
+    ): DcLocalPlaybackState? = null
 
     suspend fun acknowledge(snapshot: DcPlaybackSnapshot) = Unit
 
@@ -252,4 +265,7 @@ data class DcSyncMessage(
     val pause: Boolean = false,
     val error: DcSyncError? = null,
     val queueStateId: String = "",
+    val canExtendQueue: Boolean = false,
+    val playbackError: DcSyncError? = null,
+    val selectionRevision: Long = 0L,
 )

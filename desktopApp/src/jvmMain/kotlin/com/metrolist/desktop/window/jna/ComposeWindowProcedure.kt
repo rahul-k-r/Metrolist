@@ -61,6 +61,8 @@ import com.sun.jna.platform.win32.WinUser.WM_SIZE
 import com.sun.jna.platform.win32.WinUser.WS_CAPTION
 import com.sun.jna.platform.win32.WinUser.WS_SYSMENU
 import com.sun.jna.ptr.IntByReference
+import org.jetbrains.skiko.GraphicsApi
+import org.jetbrains.skiko.SkiaLayer
 import org.jetbrains.skiko.currentSystemTheme
 import java.awt.Component
 import java.awt.EventQueue
@@ -121,13 +123,11 @@ internal class ComposeWindowProcedure(
 
     private var hitResult = 1
 
-    private val margins =
-        WindowMargins(
-            leftBorderWidth = 0,
-            topBorderHeight = 0,
-            rightBorderWidth = -1,
-            bottomBorderHeight = -1,
-        )
+    private val dwmApi =
+        "dwmapi"
+            .runCatching(NativeLibrary::getInstance)
+            .onFailure { println("Could not load dwmapi library") }
+            .getOrNull()
 
     private var defaultWindowProcedure = User32Extend.instance?.setWindowLong(windowHandle, WinUser.GWL_WNDPROC, this) ?: LONG_PTR(-1)
 
@@ -183,6 +183,9 @@ internal class ComposeWindowProcedure(
     init {
         enableResizability()
         enableBorderAndShadow()
+        (window as? ComposeWindow)?.findSkiaLayer()?.onStateChanged(SkiaLayer.PropertyKind.Renderer) {
+            if (!isDestroyed) extendFrameIntoClientArea()
+        }
         // The window is already shown with the startup screen, so Windows keeps the native title bar until it recomputes the frame.
         User32Extend.instance?.SetWindowPos(windowHandle, null, 0, 0, 0, 0, SWP_FRAME_ONLY)
     }
@@ -439,17 +442,24 @@ internal class ComposeWindowProcedure(
     }
 
     /** Zero margins disable the window border and shadow. */
-    private fun enableBorderAndShadow() {
-        val dwmApi =
-            "dwmapi"
-                .runCatching(NativeLibrary::getInstance)
-                .onFailure { println("Could not load dwmapi library") }
-                .getOrNull()
+    private fun extendFrameIntoClientArea() {
+        // SOFTWARE_COMPAT copies frames through Java2D, which leaves the alpha byte at zero, so DWM would blend the
+        // whole client area into the glass backdrop. A one-pixel top margin keeps the shadow without exposing content.
+        val margins =
+            if ((window as? ComposeWindow)?.findSkiaLayer()?.renderApi == GraphicsApi.SOFTWARE_COMPAT) {
+                WindowMargins(leftBorderWidth = 0, rightBorderWidth = 0, topBorderHeight = 1, bottomBorderHeight = 0)
+            } else {
+                WindowMargins(leftBorderWidth = 0, rightBorderWidth = -1, topBorderHeight = 0, bottomBorderHeight = -1)
+            }
         dwmApi
             ?.runCatching { getFunction("DwmExtendFrameIntoClientArea") }
             ?.onFailure { println("Could not enable window native decorations (border/shadow/rounded corners)") }
             ?.getOrNull()
             ?.invoke(arrayOf(windowHandle, margins))
+    }
+
+    private fun enableBorderAndShadow() {
+        extendFrameIntoClientArea()
 
         if (isWindows11OrLater()) {
             dwmApi?.getFunction("DwmSetWindowAttribute")?.apply {

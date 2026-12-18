@@ -157,6 +157,7 @@ import com.metrolist.shared.model.presentCollectionWithPlayCounts
 import com.metrolist.shared.model.previewThumbnailUrl
 import com.metrolist.shared.model.speedDialItemId
 import com.metrolist.shared.model.toSongItem
+import com.metrolist.shared.playback.fromPlaylist
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
@@ -285,6 +286,7 @@ fun SongContextMenu(
     onHideFromLibrary: (() -> Unit)? = null,
     additionalActions: List<PlayerMenuAction> = emptyList(),
     onPlaybackAction: () -> Unit = {},
+    queuePlaylistId: String? = null,
     onDismiss: () -> Unit,
 ) {
     var showDetails by remember(song.id) { mutableStateOf(false) }
@@ -314,6 +316,7 @@ fun SongContextMenu(
         val isGuest = PlayerState.isListenTogetherGuest()
         val downloadState = mediaDownloadState(song.id)
         val isPinned = song.id in HomeState.uiState.speedDialPinnedIds
+        val queueSong = song.fromPlaylist(queuePlaylistId)
         songMediaMenuModel(
             song = song,
             deleteUploadAction = deleteUploadAction,
@@ -328,7 +331,7 @@ fun SongContextMenu(
                 sharedMenuPlayState.cancel()
                 sharedMenuQueueAdditions.cancel()
                 onPlaybackAction()
-                playback.play(song)
+                playback.play(queueSong)
             },
             onLike = {
                 PlayerState.toggleLike(song)
@@ -347,8 +350,8 @@ fun SongContextMenu(
             },
             onShare = { shareSong(song) },
             onSuggestToHost = { suggestToHost(song) },
-            onPlayNext = { sharedMenuQueueAdditions.enqueue(song, listOf(song), playback) { playNext() } },
-            onAddToQueue = { sharedMenuQueueAdditions.enqueue(song, listOf(song), playback) { addToQueue() } },
+            onPlayNext = { sharedMenuQueueAdditions.enqueue(song, listOf(queueSong), playback) { playNext() } },
+            onAddToQueue = { sharedMenuQueueAdditions.enqueue(song, listOf(queueSong), playback) { addToQueue() } },
             onTogglePin = {
                 if (isPinned) HomeState.unpinSpeedDialItem(song.id) else HomeState.pinSpeedDialItem(song)
             },
@@ -509,12 +512,6 @@ fun PlaylistContextMenu(
     val isDownloadedCollection = playlist.id == "auto:downloaded"
     val actionSongs =
         if (isDownloadedCollection && songs.isEmpty()) LibraryState.downloadedFiles.map { it.toSongItem() } else songs
-    val downloadActionSongs =
-        if (isDownloadedCollection && downloadSongs.isEmpty()) {
-            LibraryState.downloadedFiles.map { it.toSongItem() }
-        } else {
-            downloadSongs.ifEmpty { actionSongs }
-        }
     MediaContextMenu(expanded = expanded, offset = offset, onDismiss = onDismiss) {
         val playback = LocalPlaybackController.current
         val isPinned = HomeState.uiState.speedDialPinnedIds.any { speedDialItemId(it) == speedDialItemId(playlist.id) }
@@ -533,8 +530,14 @@ fun PlaylistContextMenu(
         }
         val isAuto = playlist.id.startsWith("auto:")
         val isLocal = playlist.isLocal || isAuto
-        val loadedSongs = downloadActionSongs.takeIf { it.isNotEmpty() }
-        val loadedDownloadState = loadedSongs?.let { playlistDownloadState(it, LibraryState.downloadStates) }
+        val downloadActionSongs = if (isDownloadedCollection) downloadSongs else downloadSongs.ifEmpty { songs }
+        val songIds =
+            if (isDownloadedCollection && downloadActionSongs.isEmpty()) {
+                LibraryState.downloadedFiles.mapTo(mutableSetOf()) { it.songId }
+            } else {
+                downloadActionSongs.mapTo(mutableSetOf(), SongItem::id)
+            }
+        val loadedDownloadState = playlistDownloadState(songIds, LibraryState.downloadStates)
         val downloadKey = "playlist:${playlist.id.removePrefix("VL")}"
         val downloadedKeys =
             if (isAuto) {
@@ -551,7 +554,7 @@ fun PlaylistContextMenu(
             }
         val isDownloaded =
             if (isAuto) {
-                loadedDownloadState == DownloadState.DOWNLOADED || (loadedSongs == null && playlist.isDownloaded)
+                loadedDownloadState == DownloadState.DOWNLOADED || (songIds.isEmpty() && playlist.isDownloaded)
             } else {
                 downloadKey in downloadedKeys
             }
@@ -562,7 +565,7 @@ fun PlaylistContextMenu(
                 else -> MediaDownloadState.NOT_DOWNLOADED
             }
         val downloadProgress =
-            loadedSongs?.let { playlistDownloadProgress(it, LibraryState.downloadStates, LibraryState.downloadProgress) } ?: 0
+            playlistDownloadProgress(songIds, LibraryState.downloadStates, LibraryState.downloadProgress)
         playlistMediaMenuModel(
             playlist = playlist,
             isFavorite = isFavorite,
@@ -608,15 +611,15 @@ fun PlaylistContextMenu(
                 if (isPinned) HomeState.unpinSpeedDialItem(playlist.id) else HomeState.pinSpeedDialItem(playlist)
             },
             onDownload = {
-                withMediaSongs(playlist, downloadActionSongs) { playlistSongs ->
-                    if (downloadState == MediaDownloadState.DOWNLOADED) {
-                        if (isDownloadedCollection) {
-                            removal.request(playlistSongs.map(SongItem::id))
-                        } else {
+                if (isDownloadedCollection && downloadState == MediaDownloadState.DOWNLOADED) {
+                    removal.request(songIds)
+                } else {
+                    withMediaSongs(playlist, downloadActionSongs) { playlistSongs ->
+                        if (downloadState == MediaDownloadState.DOWNLOADED) {
                             DownloadManager.removePlaylistDownloads(playlist.id, playlistSongs)
+                        } else {
+                            DownloadManager.downloadPlaylist(playlist.id, playlistSongs)
                         }
-                    } else {
-                        DownloadManager.downloadPlaylist(playlist.id, playlistSongs)
                     }
                 }
             },
@@ -693,10 +696,10 @@ fun PlaylistContextMenu(
                     onClick = {
                         showExportDialog = false
                         exportCollection(playlist.title, format) {
-                            if (playlist.id == "auto:liked" && actionSongs.isEmpty()) {
+                            if (playlist.id == "auto:liked" && songs.isEmpty()) {
                                 checkNotNull(SongLikeState.awaitCompleteLikes()) { "Could not load complete liked songs" }
                             } else {
-                                loadMediaSongs(playlist, actionSongs)
+                                loadMediaSongs(playlist, songs)
                             }
                         }
                     },

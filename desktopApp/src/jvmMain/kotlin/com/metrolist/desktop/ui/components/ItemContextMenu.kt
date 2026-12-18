@@ -510,6 +510,8 @@ fun PlaylistContextMenu(
     var showExportDialog by remember(playlist.id) { mutableStateOf(false) }
     val removal = remember(playlist.id) { DownloadRemovalState() }
     val isDownloadedCollection = playlist.id == "auto:downloaded"
+    val actionSongs =
+        if (isDownloadedCollection && songs.isEmpty()) LibraryState.downloadedFiles.map { it.toSongItem() } else songs
     MediaContextMenu(expanded = expanded, offset = offset, onDismiss = onDismiss) {
         val playback = LocalPlaybackController.current
         val isPinned = HomeState.uiState.speedDialPinnedIds.any { speedDialItemId(it) == speedDialItemId(playlist.id) }
@@ -576,7 +578,7 @@ fun PlaylistContextMenu(
             onPlay = {
                 launchTrackedMenuPlayback(
                     playlist,
-                    songs,
+                    actionSongs,
                     playback,
                     pendingPlayState = pendingPlayState,
                     onPlaybackAction = onPlaybackAction,
@@ -586,7 +588,7 @@ fun PlaylistContextMenu(
             onShuffle = {
                 launchTrackedMenuPlayback(
                     playlist,
-                    songs,
+                    actionSongs,
                     playback,
                     pendingPlayState = pendingPlayState,
                     onPlaybackAction = onPlaybackAction,
@@ -600,10 +602,10 @@ fun PlaylistContextMenu(
                     { AppState.copyToClipboard(ShareUrls.playlist(playlist.id)) }
                 },
             onPlayNext = {
-                launchTrackedMenuQueueAction(playlist, songs, playback, MediaMenuPlaybackActions::playNext)
+                launchTrackedMenuQueueAction(playlist, actionSongs, playback, MediaMenuPlaybackActions::playNext)
             },
             onAddToQueue = {
-                launchTrackedMenuQueueAction(playlist, songs, playback, MediaMenuPlaybackActions::addToQueue)
+                launchTrackedMenuQueueAction(playlist, actionSongs, playback, MediaMenuPlaybackActions::addToQueue)
             },
             onTogglePin = {
                 if (isPinned) HomeState.unpinSpeedDialItem(playlist.id) else HomeState.pinSpeedDialItem(playlist)

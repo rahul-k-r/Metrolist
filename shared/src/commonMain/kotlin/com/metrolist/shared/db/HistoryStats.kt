@@ -229,7 +229,6 @@ private suspend fun <T> MusicDatabase.withHistoryStatExclusions(
                 IncognitoMarks.collectionSongIds(),
             )
         val artists = excluded.artists
-        val artists = excluded.artists
         // The exclusion table persists. Never write IDs from browsing unless they are already in history.
         val tagged = if (excludeAiSongs) AiSongLabels.hiddenIds.chunked(999).flatMap { dao().playedSongIds(it) } else emptyList()
         val songIds = excluded.songIds + tagged

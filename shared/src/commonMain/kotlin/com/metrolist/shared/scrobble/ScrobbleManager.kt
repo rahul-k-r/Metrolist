@@ -788,12 +788,12 @@ class ScrobbleManager internal constructor(
                 if (Settings.shared.listenBrainzEnabled && (!nowPlaying || Settings.shared.listenBrainzUseNowPlaying)) {
                     ScrobbleSessions.current(ScrobbleProvider.LISTEN_BRAINZ)?.let(::add)
                 }
-            }
-            if (Settings.shared.sonosphereEnabled && (!nowPlaying || Settings.shared.sonosphereUseNowPlaying)) {
-                ScrobbleSessions.current(ScrobbleProvider.SONOSPHERE)?.let(::add)
-            }
-            if (Settings.shared.tealEnabled && (!nowPlaying || Settings.shared.tealUseNowPlaying)) {
-                ScrobbleSessions.current(ScrobbleProvider.TEAL)?.let(::add)
+                if (Settings.shared.sonosphereEnabled && (!nowPlaying || Settings.shared.sonosphereUseNowPlaying)) {
+                    ScrobbleSessions.current(ScrobbleProvider.SONOSPHERE)?.let(::add)
+                }
+                if (Settings.shared.tealEnabled && (!nowPlaying || Settings.shared.tealUseNowPlaying)) {
+                    ScrobbleSessions.current(ScrobbleProvider.TEAL)?.let(::add)
+                }
             }
         }
 

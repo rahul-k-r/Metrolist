@@ -100,10 +100,6 @@ jobs:
             version="${GITHUB_REF_NAME#v}"
             [[ "$version" == "$upstream+"* ]] || { echo "Tag $GITHUB_REF_NAME does not start with upstream version $upstream" >&2; exit 1; }
           fi
-          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release v$version already exists; bump fork/custom-version.txt first" >&2
-            exit 1
-          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Releasing $version" >> "$GITHUB_STEP_SUMMARY"
 
@@ -192,14 +188,12 @@ jobs:
   publish:
     name: Publish release
     needs: [prepare, android, windows, windows-manager, linux, macos, ios]
-    # A skipped platform was not selected.
+    # Publishes whatever built; re-dispatching a failed platform adds to the same release.
     if: >-
-      always() && !cancelled()
-      && contains(fromJSON('["success","skipped"]'), needs.android.result)
-      && contains(fromJSON('["success","skipped"]'), needs.windows.result)
-      && contains(fromJSON('["success","skipped"]'), needs.windows-manager.result)
-      && contains(fromJSON('["success","skipped"]'), needs.linux.result)
-      && contains(fromJSON('["success","skipped"]'), needs.macos.result)
+      always() && !cancelled() && needs.prepare.result == 'success'
+      && (needs.android.result == 'success' || needs.windows.result == 'success'
+      || needs.windows-manager.result == 'success' || needs.linux.result == 'success'
+      || needs.macos.result == 'success' || needs.ios.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -215,30 +209,33 @@ jobs:
       - name: Name and checksum assets
         env:
           APP_VERSION: ${{ needs.prepare.outputs.version }}
-          ANDROID: ${{ needs.prepare.outputs.android }}
-          WINDOWS: ${{ needs.prepare.outputs.windows }}
         run: |
           set -euo pipefail
           cd release-assets
-          if [ "$WINDOWS" = true ]; then
-            # The Windows installer downloads this exact name.
-            mv Metrolist-Desktop-Windows.zip Metrolist-Desktop-windows.zip
-            mv Metrolist-Desktop-Windows-arm64.zip "metrolist-desktop-windows-arm64-${APP_VERSION}.zip"
-            test -f "metrolist-installer-windows-x64-${APP_VERSION}.exe"
-          fi
-          if [ "$ANDROID" = true ]; then test -f Metrolist.apk; fi
+          # The Windows installer downloads this exact name.
+          [ ! -f Metrolist-Desktop-Windows.zip ] || mv Metrolist-Desktop-Windows.zip Metrolist-Desktop-windows.zip
+          [ ! -f Metrolist-Desktop-Windows-arm64.zip ] || mv Metrolist-Desktop-Windows-arm64.zip "metrolist-desktop-windows-arm64-${APP_VERSION}.zip"
           ls -l
-          sha256sum -- * > SHA256SUMS
 
-      - name: Create release
+      - name: Create or update release
         env:
           GH_TOKEN: ${{ github.token }}
           APP_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          gh release create "v$APP_VERSION" release-assets/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "$APP_VERSION" \
-            --generate-notes \
-            --latest
+          tag="v$APP_VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" release-assets/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$APP_VERSION" \
+              --generate-notes \
+              --latest
+          fi
+          mkdir all-assets
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir all-assets --pattern '*'
+          rm -f all-assets/SHA256SUMS
+          (cd all-assets && sha256sum -- * > SHA256SUMS)
+          gh release upload "$tag" all-assets/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber

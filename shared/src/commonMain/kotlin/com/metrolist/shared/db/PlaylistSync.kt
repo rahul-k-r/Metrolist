@@ -20,8 +20,12 @@ import com.metrolist.shared.youtube.logging.YtLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+
+private val STORED_PLAYLIST_TTL = 5.minutes
 
 suspend fun MusicDatabase.preserveKnownPlaylistEditability(
     items: List<YTItem>,
@@ -210,6 +214,10 @@ fun PlaylistEntity.hasCompleteStoredSongs(songs: List<SongItem>): Boolean =
                 remoteSongCount?.let { songs.size >= it && (it > 0 || isAutoSync) } == true &&
                 (!isEditable || songs.all { !it.playlistSetVideoId.isNullOrBlank() })
         )
+
+// Local edits also stamp lastUpdateTime, so a lagging YouTube response is not fetched right after one.
+fun PlaylistEntity.isStoredCopyStale(): Boolean =
+    lastUpdateTime?.let { Clock.System.now() - it.toInstant(TimeZone.UTC) >= STORED_PLAYLIST_TTL } ?: true
 
 suspend fun MusicDatabase.cachedRemotePlaylistSections(id: String): Map<String, List<YTItem>>? {
     val entity = dao().findPlaylistEntity(id) ?: return null

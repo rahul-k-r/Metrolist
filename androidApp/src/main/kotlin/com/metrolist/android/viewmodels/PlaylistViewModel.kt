@@ -25,6 +25,7 @@ import com.metrolist.shared.db.entities.PlaylistSongMap
 import com.metrolist.shared.db.entities.toPlaylistItem
 import com.metrolist.shared.db.entities.toSongItem
 import com.metrolist.shared.db.hasCompleteStoredSongs
+import com.metrolist.shared.db.isStoredCopyStale
 import com.metrolist.shared.db.refreshHistoryPlaylist
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.added_song
@@ -311,7 +312,10 @@ class PlaylistViewModel(
                         if (!forceRefresh && PlaybackNetworkStateStore.current.connected && hadCachedPlaylist &&
                             stored?.hasCompleteStoredSongs(_durationSongs.value) == true
                         ) {
-                            return@launch
+                            if (stored.isStoredCopyStale()) {
+                                editableRefreshJob = launch { refreshEditablePlaylist(id, stored.browseId ?: id, reportFailure = false) }
+                            }
+                            return@withLock
                         }
                         val remoteId = localEntity?.browseId ?: id
                         val hasAllStoredTracks =
@@ -361,6 +365,7 @@ class PlaylistViewModel(
     private suspend fun refreshEditablePlaylist(
         id: String,
         remoteId: String,
+        reportFailure: Boolean = true,
     ) {
         val originalSongs = _songs.value
         val originalTracks = _durationSongs.value
@@ -369,7 +374,7 @@ class PlaylistViewModel(
             mutationMutex.withLock {
                 if (_playlistId.value != id || _durationSongs.value !== originalTracks) return
                 if (page.isOffline || page.sections.isEmpty()) {
-                    _errorMessage.value = getString(Res.string.error_unknown)
+                    if (reportFailure) _errorMessage.value = getString(Res.string.error_unknown)
                     return
                 }
                 publishRemotePlaylist(id, page, originalSongs)
@@ -379,7 +384,7 @@ class PlaylistViewModel(
         } catch (e: Exception) {
             mutationMutex.withLock {
                 if (_playlistId.value != id || showMissingPlaylist(e, id)) return
-                _errorMessage.value = getString(Res.string.error_unknown)
+                if (reportFailure) _errorMessage.value = getString(Res.string.error_unknown)
             }
         }
     }

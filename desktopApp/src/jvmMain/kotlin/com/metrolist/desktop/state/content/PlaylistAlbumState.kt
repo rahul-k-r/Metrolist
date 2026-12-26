@@ -23,6 +23,7 @@ import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.emptyHistoryPlaylist
 import com.metrolist.shared.db.entities.toPlaylistItem
 import com.metrolist.shared.db.entities.toSongItem
+import com.metrolist.shared.db.isStoredCopyStale
 import com.metrolist.shared.db.loadAndCachePlaylistPage
 import com.metrolist.shared.db.refreshHistoryPlaylist
 import com.metrolist.shared.generated.resources.Res
@@ -166,6 +167,10 @@ object PlaylistAlbumState {
     ) {
         val previousPlaylistSongs = unfilteredPlaylistData.playlistSongs().takeIf { selectedPlaylistId == id }.orEmpty()
         var invocationPlaylistSongs = previousPlaylistSongs
+        // Set while a complete stored copy is on screen; an edit replaces the data, which discards the older response.
+        var recheckedData: Map<String, List<YTItem>>? = null
+
+        fun editedDuringRecheck() = recheckedData != null && recheckedData !== unfilteredPlaylistData
         try {
             val localPlaylist =
                 withContext(Dispatchers.IO) {
@@ -199,13 +204,12 @@ object PlaylistAlbumState {
                     unfilteredPlaylistData = mapOf("header" to listOf(headerItem), "songs" to songItems)
                     playlistData = unfilteredPlaylistData.withoutBlockedContent()
                 }
-                if (localPlaylist.playlist.isLocal || localPlaylist.playlist.browseId == null ||
-                    (
-                        !forceRefresh && PlaybackNetworkStateStore.current.connected &&
-                            hasCompleteStoredPlaylist(localPlaylist.playlist, songItems)
-                    )
+                if (localPlaylist.playlist.isLocal || localPlaylist.playlist.browseId == null) return
+                if (!forceRefresh && PlaybackNetworkStateStore.current.connected &&
+                    hasCompleteStoredPlaylist(localPlaylist.playlist, songItems)
                 ) {
-                    return
+                    if (!localPlaylist.playlist.isStoredCopyStale()) return
+                    if (songItems.isNotEmpty()) recheckedData = unfilteredPlaylistData
                 }
             }
 
@@ -225,7 +229,11 @@ object PlaylistAlbumState {
             val targetFetchId = localPlaylist?.playlist?.browseId ?: id
             val loadedPage =
                 withContext(Dispatchers.IO) {
-                    database.loadAndCachePlaylistPage(repository(), targetFetchId) { firstPage ->
+                    database.loadAndCachePlaylistPage(
+                        repository(),
+                        targetFetchId,
+                        shouldCache = { !editedDuringRecheck() },
+                    ) { firstPage ->
                         val customCover = database.dao().findPlaylistEntity(id)?.customThumbnailUrl
                         val header = firstPage.sections["header"]?.firstOrNull() as? PlaylistItem
                         val sections =
@@ -251,6 +259,7 @@ object PlaylistAlbumState {
                         }
                     }
                 }
+            if (editedDuringRecheck() || (recheckedData != null && loadedPage.isOffline)) return
             val unfilteredResult =
                 loadedPage.sections.let { sections ->
                     sections.withPlaylistSongs(
@@ -294,7 +303,7 @@ object PlaylistAlbumState {
                         }
                     }.getOrDefault(false)
                 }
-            if (selectedPlaylistId == id) {
+            if (selectedPlaylistId == id && !editedDuringRecheck()) {
                 playlistHasMore = false
                 playlistDurationComplete = !loadedPage.hasMore && !loadedPage.isOffline
                 playlistTrackCount = unfilteredResult.playlistSongs().size
@@ -317,7 +326,7 @@ object PlaylistAlbumState {
                     unfilteredPlaylistData = emptyMap()
                     isPlaylistBookmarked = false
                 }
-                playlistLoadError = e
+                if (recheckedData == null || e is PlaylistNotFoundException) playlistLoadError = e
             }
         } finally {
             if (selectedPlaylistId == id && currentCoroutineContext().isActive) isPlaylistLoading = false

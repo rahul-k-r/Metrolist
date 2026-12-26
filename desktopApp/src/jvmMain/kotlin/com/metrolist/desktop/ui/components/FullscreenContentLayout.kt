@@ -13,6 +13,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,7 +49,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -107,8 +110,12 @@ fun FullscreenContentLayout(
     iconTint: Color,
     closeButtonContainerColor: Color,
 ) {
+    val closeFromEmptyControls = {
+        if (PlayerState.isFullscreen || UiState.isNativeFullscreen) toggleWindowFullscreen()
+        closeExpandedPlayer()
+    }
     if (isWide) {
-        WidePlayerLayout(currentTrack, toggleWindowFullscreen)
+        WidePlayerLayout(currentTrack, toggleWindowFullscreen, closeFromEmptyControls)
         return
     }
     BoxWithConstraints(
@@ -117,10 +124,6 @@ fun FullscreenContentLayout(
     ) {
         val scale = fullscreenPlayerScale(maxWidth, availableHeight)
         val tapArea = remember { EmptyControlsTapArea() }
-        val closeFromEmptyControls = {
-            if (PlayerState.isFullscreen || UiState.isNativeFullscreen) toggleWindowFullscreen()
-            closeExpandedPlayer()
-        }
         Column(
             modifier =
                 Modifier
@@ -202,7 +205,9 @@ private val COMPACT_TRANSPORT_HEIGHT = 64.dp
 private fun WidePlayerLayout(
     currentTrack: SongItem?,
     toggleWindowFullscreen: () -> Unit,
+    onEmptyControlsClick: () -> Unit,
 ) {
+    val tapArea = remember { EmptyControlsTapArea() }
     val lyricsOpen = UiState.showLyricsDrawer
     val progress by animateFloatAsState(
         targetValue = if (lyricsOpen) 1f else 0f,
@@ -214,7 +219,13 @@ private fun WidePlayerLayout(
     val textColor = playerContentColor()
     val ratio = playerArtworkRatio(currentTrack)
 
-    BoxWithConstraints(Modifier.fillMaxSize().cursorContextMenu(playerMenu)) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .closeOnEmptyControlsTap(tapArea, onEmptyControlsClick)
+            // A parent sees the secondary click first, so it must stand down for the lyrics menu to open.
+            .cursorContextMenu(playerMenu, openOnSecondaryClick = !lyricsOpen),
+    ) {
         val horizontalPadding = (maxWidth * 0.08f).coerceIn(32.dp, 160.dp)
         val paneGap = (maxWidth * 0.05f).coerceIn(32.dp, 96.dp)
         val transportHeight = if (maxHeight < COMPACT_PLAYER_HEIGHT || lyricsOpen) COMPACT_TRANSPORT_HEIGHT else TRANSPORT_HEIGHT
@@ -222,7 +233,7 @@ private fun WidePlayerLayout(
         Layout(
             modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPadding, vertical = 72.dp),
             content = {
-                FullscreenArtwork(currentTrack = currentTrack, modifier = Modifier.fillMaxSize()) {
+                FullscreenArtwork(currentTrack = currentTrack, modifier = Modifier.fillMaxSize().cursorContextMenu(playerMenu)) {
                     if (progress < 1f) {
                         ActiveLyricsLine(
                             overArtwork = true,
@@ -234,7 +245,12 @@ private fun WidePlayerLayout(
                         )
                     }
                 }
-                Box(Modifier.widthIn(max = 640.dp).verticalScrollWithDrag(rememberScrollState())) {
+                Box(
+                    Modifier
+                        .widthIn(max = 640.dp)
+                        .cursorContextMenu(playerMenu)
+                        .verticalScrollWithDrag(rememberScrollState()),
+                ) {
                     WidePlayerControls(
                         currentTrack = currentTrack,
                         textColor = textColor,
@@ -242,10 +258,19 @@ private fun WidePlayerLayout(
                         dialogs = dialogs,
                         toggleWindowFullscreen = toggleWindowFullscreen,
                         transportHeight = transportHeight,
+                        onActionRowPositioned = { tapArea.actionRow = it },
                     )
                 }
                 if (lyricsOpen || progress > 0.001f) {
-                    Box(Modifier.fillMaxSize().blockInput(!lyricsOpen || progress < 1f)) { LyricsSection(textSizeMultiplier = 1.3f) }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .blockInput(!lyricsOpen || progress < 1f)
+                            // Keeps taps between lyric lines from closing the player.
+                            .pointerInput(Unit) { detectTapGestures() },
+                    ) {
+                        LyricsSection(textSizeMultiplier = 1.3f)
+                    }
                 }
             },
         ) { measurables, constraints ->
@@ -300,6 +325,7 @@ private fun WidePlayerControls(
     dialogs: PlayerDialogState,
     toggleWindowFullscreen: () -> Unit,
     transportHeight: Dp,
+    onActionRowPositioned: (LayoutCoordinates) -> Unit,
 ) {
     val isClassic = Settings.shared.playerType == PlayerType.CLASSIC
     val isListenTogetherGuest = ListenTogetherState.isListenTogetherGuest()
@@ -329,7 +355,7 @@ private fun WidePlayerControls(
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().onGloballyPositioned(onActionRowPositioned),
         ) {
             PlayerSecondaryButtons(
                 dialogs = dialogs,

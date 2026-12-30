@@ -60,6 +60,8 @@ import com.metrolist.shared.generated.resources.devtools_playback_sabr_clients
 import com.metrolist.shared.generated.resources.devtools_playback_sabr_clients_description
 import com.metrolist.shared.generated.resources.devtools_switch_description
 import com.metrolist.shared.generated.resources.devtools_title
+import com.metrolist.shared.generated.resources.devtools_upstream_releases
+import com.metrolist.shared.generated.resources.devtools_upstream_releases_description
 import com.metrolist.shared.generated.resources.disable
 import com.metrolist.shared.generated.resources.settings_crash_reports_summary
 import com.metrolist.shared.settings.Settings
@@ -128,6 +130,7 @@ fun DevtoolsSettingsScreen(
             onTurnOff = { showDisableConfirmation = true },
         )
         CrashLogsEntry(onOpen = { context.startActivity(CrashHandler.logsIntent(context)) })
+        UpstreamReleasesEntry()
         PlaybackEventLogSection()
         PlaybackBenchmarkEntry(onOpen = onNavigateToPlaybackBenchmark)
         ClientCapabilityLegend()
@@ -209,6 +212,25 @@ private fun CrashLogsEntry(onOpen: () -> Unit) {
                     icon = MetrolistIcons.Outlined.Warning,
                     trailingContent = { Icon(MetrolistIcons.Outlined.ChevronRight, contentDescription = null) },
                     onClick = onOpen,
+                ),
+            ),
+    )
+}
+
+@Composable
+private fun UpstreamReleasesEntry() {
+    val enabled = Settings.shared.notifyUpstreamReleases
+    Material3SettingsGroup(
+        horizontalPadding = 16.dp,
+        items =
+            listOf(
+                Material3SettingsItem(
+                    title = { Text(stringResource(Res.string.devtools_upstream_releases)) },
+                    description = { Text(stringResource(Res.string.devtools_upstream_releases_description)) },
+                    icon = MetrolistIcons.Outlined.NewReleases,
+                    checked = enabled,
+                    trailingContent = { ExpressiveSwitch(checked = enabled, onCheckedChange = null) },
+                    onClick = { Settings.shared.notifyUpstreamReleases = !enabled },
                 ),
             ),
     )

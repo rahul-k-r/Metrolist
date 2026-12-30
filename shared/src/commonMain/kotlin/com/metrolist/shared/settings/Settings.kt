@@ -98,6 +98,7 @@ import com.metrolist.shared.constants.DevtoolsUnlockedKey
 import com.metrolist.shared.constants.DisableAnimatedArtworkOnMobileDataKey
 import com.metrolist.shared.constants.DiscordAlbumTemplateKey
 import com.metrolist.shared.constants.DiscordPendingAuthSessionKey
+import com.metrolist.shared.constants.DismissedUpstreamReleaseKey
 import com.metrolist.shared.constants.DownloadQueueJsonKey
 import com.metrolist.shared.constants.DownloadedCollectionSortDirectionKey
 import com.metrolist.shared.constants.DownloadedCollectionSortKey
@@ -176,6 +177,7 @@ import com.metrolist.shared.constants.MusicMembershipKey
 import com.metrolist.shared.constants.MusicVideoCacheJsonKey
 import com.metrolist.shared.constants.MusicVideoPlaybackEnabledKey
 import com.metrolist.shared.constants.MusicVideoQualityKey
+import com.metrolist.shared.constants.NotifyUpstreamReleasesKey
 import com.metrolist.shared.constants.PauseOnMuteKey
 import com.metrolist.shared.constants.PendingContinuePlaybackKey
 import com.metrolist.shared.constants.PendingRemoteLibraryRemovalKeysJsonKey
@@ -998,6 +1000,8 @@ class Settings(
     var devtoolsPlaybackClient by preference(DevtoolsPlaybackClientKey, "AUTO")
     var devtoolsBenchmarkClients by preference(DevtoolsBenchmarkClientsKey, "")
     var desktopRenderBackend by preference(DesktopRenderBackendKey, "AUTO")
+    var notifyUpstreamReleases by preference(NotifyUpstreamReleasesKey, false)
+    var dismissedUpstreamRelease by preference(DismissedUpstreamReleaseKey, "")
 
     /** Disabling Devtools clears playback overrides because playback reads them even while Devtools are hidden. */
     fun setDevtoolsEnabled(enabled: Boolean) {
@@ -1005,6 +1009,7 @@ class Settings(
         if (!enabled) {
             devtoolsPlaybackClient = "AUTO"
             devtoolsBenchmarkClients = ""
+            notifyUpstreamReleases = false
         }
     }
 
@@ -1763,6 +1768,8 @@ class Settings(
                     DevtoolsPlaybackClientKey,
                     DevtoolsBenchmarkClientsKey,
                     DesktopRenderBackendKey,
+                    NotifyUpstreamReleasesKey,
+                    DismissedUpstreamReleaseKey,
                     "playbackClientHealthJson",
                     "appleMusicArtistCacheJson",
                     LastFmArtistCacheJsonKey,

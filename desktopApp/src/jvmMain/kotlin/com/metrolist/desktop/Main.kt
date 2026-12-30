@@ -276,6 +276,7 @@ import com.metrolist.shared.ui.utils.LocalSmoothWheelStep
 import com.metrolist.shared.ui.utils.desktopMouseScrollFactors
 import com.metrolist.shared.ui.utils.softwareRendering
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
+import com.metrolist.shared.update.UpstreamReleaseNotice
 import com.metrolist.shared.utils.OsUtil
 import com.metrolist.shared.utils.PortableMode
 import com.metrolist.shared.utils.XdgUtils
@@ -409,6 +410,7 @@ private fun DesktopWindowScope.AppContent(
         }
         UpdateArtworkTheme()
         SupportPrompt()
+        UpstreamReleaseNotice()
         val matugenEnabled = Settings.shared.matugenTheme
         LaunchedEffect(matugenEnabled) {
             if (matugenEnabled) MatugenColors.watch()

@@ -374,6 +374,7 @@ import com.metrolist.shared.ui.settings.SettingsPageId
 import com.metrolist.shared.ui.theme.resolveThemeSeedColor
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.LocalMouseScrollFactors
+import com.metrolist.shared.update.UpstreamReleaseNotice
 import com.metrolist.shared.utils.BlockScreenshots
 import com.metrolist.shared.utils.WHITESPACE_REGEX
 import com.metrolist.shared.utils.extractListenTogetherRoomCode
@@ -685,6 +686,7 @@ fun MetrolistApp(
         }
 
         SupportPrompt()
+        UpstreamReleaseNotice()
 
         PopupContent(updatePrompt) { release ->
             AlertDialog(

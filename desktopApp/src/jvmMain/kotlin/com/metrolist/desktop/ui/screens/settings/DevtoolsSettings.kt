@@ -50,6 +50,8 @@ import com.metrolist.shared.generated.resources.devtools_render_backend_opengl
 import com.metrolist.shared.generated.resources.devtools_render_backend_software
 import com.metrolist.shared.generated.resources.devtools_switch_description
 import com.metrolist.shared.generated.resources.devtools_title
+import com.metrolist.shared.generated.resources.devtools_upstream_releases
+import com.metrolist.shared.generated.resources.devtools_upstream_releases_description
 import com.metrolist.shared.generated.resources.settings_crash_reports_summary
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.crash.CrashLogsScreen
@@ -155,6 +157,22 @@ fun DevtoolsSettingsScreen(colorScheme: ColorScheme) {
             )
         }
         if (!devtoolsEnabled) return@DragScrollableColumn
+        item {
+            Material3SettingsGroup(
+                colorScheme = colorScheme,
+                items =
+                    listOf(
+                        Material3SettingsItem(
+                            title = { Text(stringResource(Res.string.devtools_upstream_releases)) },
+                            description = { Text(stringResource(Res.string.devtools_upstream_releases_description)) },
+                            icon = MetrolistIcons.Outlined.NewReleases,
+                            trailingContent = { SettingsSwitch(checked = Settings.shared.notifyUpstreamReleases) },
+                            checked = Settings.shared.notifyUpstreamReleases,
+                            onClick = { Settings.shared.notifyUpstreamReleases = !Settings.shared.notifyUpstreamReleases },
+                        ),
+                    ),
+            )
+        }
         item {
             RenderBackendSettings(colorScheme)
         }

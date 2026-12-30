@@ -940,6 +940,11 @@
     <string name="devtools_disable_title" translatable="false">Disable developer tools?</string>
     <string name="devtools_disable_message" translatable="false">This will turn off developer tools and reset the playback client override and benchmark selection.</string>
     <string name="devtools_switch_description" translatable="false">Turn off to hide Devtools and reset the playback client override</string>
+    <string name="devtools_upstream_releases" translatable="false">Notify about upstream releases</string>
+    <string name="devtools_upstream_releases_description" translatable="false">Checks MetrolistGroup/Metrolist for a newer stable version and shows a notice. Nothing is downloaded.</string>
+    <string name="upstream_release_available_title" translatable="false">Upstream Metrolist %1$s is out</string>
+    <string name="upstream_release_available_message" translatable="false">This build is %1$s. The new upstream version isn\u0027t merged into it yet.</string>
+    <string name="upstream_release_view" translatable="false">View release</string>
     <string name="devtools_render_backend">Render backend</string>
     <string name="devtools_render_backend_description">Changes take effect after a restart. Environment and JVM render API overrides take priority. Skiko may fall back if the selected backend cannot initialize.</string>
     <string name="devtools_render_backend_auto">Auto</string>

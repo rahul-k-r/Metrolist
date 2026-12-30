@@ -139,6 +139,7 @@ fun rememberMetrolistSettingsRegistry(
                                     listOf(
                                         Res.string.crash_logs,
                                         Res.string.device_connect_title,
+                                        Res.string.devtools_upstream_releases,
                                     ),
                                 )
                             }

@@ -15,7 +15,7 @@ class DeviceConnectRemoteDiscoveryOnConnectTest {
             val sent = mutableListOf<DcSyncMessage>()
             val remote = controller(sent)
             try {
-                remote.onPeerConnected("target", supportsPlaybackClock = true)
+                remote.onPeerConnected("target")
                 runCurrent()
                 remote.attach(IdlePort())
                 runCurrent()

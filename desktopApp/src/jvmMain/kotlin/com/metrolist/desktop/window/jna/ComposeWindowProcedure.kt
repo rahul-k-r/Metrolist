@@ -10,6 +10,7 @@ import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.graphics.Color
 import com.metrolist.desktop.state.playback.PlayerState
 import com.metrolist.desktop.utils.AppLogger
+import com.metrolist.desktop.utils.invalidateDesktopAccentColorCache
 import com.metrolist.desktop.window.findSkiaLayer
 import com.metrolist.desktop.window.jna.structure.MENUITEMINFO
 import com.metrolist.desktop.window.jna.structure.WinUserConst
@@ -46,7 +47,10 @@ import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.BaseTSD.LONG_PTR
+import com.sun.jna.platform.win32.Shell32
+import com.sun.jna.platform.win32.ShellAPI
 import com.sun.jna.platform.win32.WinDef
+import com.sun.jna.platform.win32.WinDef.DWORD
 import com.sun.jna.platform.win32.WinDef.HMENU
 import com.sun.jna.platform.win32.WinDef.HWND
 import com.sun.jna.platform.win32.WinDef.LPARAM
@@ -93,8 +97,10 @@ internal class ComposeWindowProcedure(
 
     private companion object {
         const val WM_NCDESTROY = 0x0082
-        const val WM_COMMAND = 0x0111
+        const val WM_MOVE = 0x0003
+        const val WM_WINDOWPOSCHANGED = 0x0047
         const val WM_DPICHANGED = 0x02E0
+        const val WM_COMMAND = 0x0111
         const val WM_EXITSIZEMOVE = 0x0232
 
         // Needs --add-opens=java.desktop/sun.awt.windows (Windows jvmArgs) to call the peer's displayChanged().
@@ -102,6 +108,8 @@ internal class ComposeWindowProcedure(
             runCatching { Component::class.java.getDeclaredField("peer").apply { isAccessible = true } }.getOrNull()
         }
         const val THBN_CLICKED = 0x1800L
+        const val ABM_GETAUTOHIDEBAREX = 0x0000000B
+        val AUTO_HIDE_EDGES = intArrayOf(ShellAPI.ABE_BOTTOM, ShellAPI.ABE_TOP, ShellAPI.ABE_LEFT, ShellAPI.ABE_RIGHT)
     }
 
     private val windowPointer =
@@ -140,6 +148,8 @@ internal class ComposeWindowProcedure(
     private var edgeX = 0
     private var edgeY = 0
     private var padding = 0
+    private var windowInfoDirty = true
+    private val windowRect = WinDef.RECT()
     private var isMaximized = User32Extend.instance?.isWindowInMaximized(windowHandle) == true
 
     var isWindowFrameAccentColorEnabled by mutableStateOf(isAccentColorWindowFrame())
@@ -155,7 +165,9 @@ internal class ComposeWindowProcedure(
             SkiaLayerWindowProcedure(
                 skiaLayer = it,
                 hitTest = { x, y ->
-                    updateWindowInfo()
+                    if (windowInfoDirty || width <= 0 || height <= 0 || dpi.toInt() == 0) {
+                        updateWindowInfo()
+                    }
                     val horizontalPadding = frameX
                     val verticalPadding = frameY
                     hitResult =
@@ -191,6 +203,12 @@ internal class ComposeWindowProcedure(
     }
 
     var isFullscreen: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                windowInfoDirty = true
+            }
+        }
 
     /**
      * Mid-drag, AWT can re-resolve the monitor after WM_DPICHANGED and still find the old one, leaving the window with the
@@ -225,6 +243,18 @@ internal class ComposeWindowProcedure(
     ): LRESULT {
         if (uMsg == WM_NCDESTROY) isDestroyed = true
         if (uMsg == WM_DPICHANGED || uMsg == WM_EXITSIZEMOVE) reconcileScale(hWnd)
+        if (uMsg == WM_SIZE || uMsg == WM_MOVE || uMsg == WM_WINDOWPOSCHANGED || uMsg == WM_DPICHANGED) {
+            windowInfoDirty = true
+        }
+        if (uMsg == WM_SETTINGCHANGE) {
+            val changedKey = lParam.toLong().takeIf { it != 0L }?.let { Pointer(it).getWideString(0) }
+            if (changedKey == "ImmersiveColorSet") {
+                invalidateDesktopAccentColorCache()
+                windowTheme = currentSystemTheme
+                windowFrameColor = currentAccentColor()
+                isWindowFrameAccentColorEnabled = isAccentColorWindowFrame()
+            }
+        }
         if (taskbarButtonCreatedMessage != 0 && uMsg == taskbarButtonCreatedMessage) {
             EventQueue.invokeLater { if (!isDestroyed) taskbarGeneration++ }
         }
@@ -254,32 +284,53 @@ internal class ComposeWindowProcedure(
                     edgeY = user32.GetSystemMetricsForDpi(WinUser.SM_CYEDGE, dpi)
                     padding = user32.GetSystemMetricsForDpi(WinUser.SM_CXPADDEDBORDER, dpi)
                     isMaximized = user32.isWindowInMaximized(hWnd)
+                    var leftInset = if (isMaximized) frameX + padding else edgeX
+                    var rightInset = if (isMaximized) frameX + padding else edgeX
+                    var topInset = if (isMaximized) frameY + padding else edgeY
+                    var bottomInset = if (isMaximized) frameY + padding else edgeY
+                    if (isMaximized && lParam.toLong() != 0L) {
+                        val clientRect = Pointer(lParam.toLong())
+                        val proposedRect =
+                            WinDef.RECT().apply {
+                                left = clientRect.getInt(0)
+                                top = clientRect.getInt(4)
+                                right = clientRect.getInt(8)
+                                bottom = clientRect.getInt(12)
+                            }
+                        val autoHideEdge = findAutoHideTaskbarEdge(user32, proposedRect)
+                        if (autoHideEdge != null) {
+                            val (edge, monitorRect) = autoHideEdge
+                            // Leave a 1px inset on the auto-hide taskbar edge so Windows doesn't treat the maximized
+                            // custom-chrome window as fullscreen and block the taskbar from appearing.
+                            when (edge) {
+                                ShellAPI.ABE_LEFT -> {
+                                    clientRect.setInt(0, maxOf(clientRect.getInt(0), monitorRect.left + 1))
+                                    leftInset = 0
+                                }
+
+                                ShellAPI.ABE_TOP -> {
+                                    clientRect.setInt(4, maxOf(clientRect.getInt(4), monitorRect.top + 1))
+                                    topInset = 0
+                                }
+
+                                ShellAPI.ABE_RIGHT -> {
+                                    clientRect.setInt(8, minOf(clientRect.getInt(8), monitorRect.right - 1))
+                                    rightInset = 0
+                                }
+
+                                ShellAPI.ABE_BOTTOM -> {
+                                    clientRect.setInt(12, minOf(clientRect.getInt(12), monitorRect.bottom - 1))
+                                    bottomInset = 0
+                                }
+                            }
+                        }
+                    }
                     publishInsets(
                         WindowInsets(
-                            left =
-                                if (isMaximized) {
-                                    frameX + padding
-                                } else {
-                                    edgeX
-                                },
-                            right =
-                                if (isMaximized) {
-                                    frameX + padding
-                                } else {
-                                    edgeX
-                                },
-                            top =
-                                if (isMaximized) {
-                                    frameY + padding
-                                } else {
-                                    edgeY
-                                },
-                            bottom =
-                                if (isMaximized) {
-                                    frameY + padding
-                                } else {
-                                    edgeY
-                                },
+                            left = leftInset,
+                            right = rightInset,
+                            top = topInset,
+                            bottom = bottomInset,
                         ),
                     )
                     LRESULT(0)
@@ -362,12 +413,6 @@ internal class ComposeWindowProcedure(
             }
 
             WM_SETTINGCHANGE -> {
-                val changedKey = lParam.toLong().takeIf { it != 0L }?.let { Pointer(it).getWideString(0) }
-                if (changedKey == "ImmersiveColorSet") {
-                    windowTheme = currentSystemTheme
-                    windowFrameColor = currentAccentColor()
-                    isWindowFrameAccentColorEnabled = isAccentColorWindowFrame()
-                }
                 User32Extend.instance?.CallWindowProc(defaultWindowProcedure, hWnd, uMsg, wParam, lParam) ?: LRESULT(0)
             }
 
@@ -385,20 +430,52 @@ internal class ComposeWindowProcedure(
         }
     }
 
-    // Refresh hit-test geometry when the window moves to another monitor.
+    private fun findAutoHideTaskbarEdge(
+        user32: User32Extend,
+        proposedRect: WinDef.RECT,
+    ): Pair<Int, WinDef.RECT>? {
+        val monitor = user32.MonitorFromRect(proposedRect, WinUser.MONITOR_DEFAULTTONEAREST) ?: return null
+        val monitorInfo = WinUser.MONITORINFO().apply { cbSize = size() }
+        if (!user32.GetMonitorInfo(monitor, monitorInfo).booleanValue()) return null
+        val monitorRect = monitorInfo.rcMonitor
+        val workRect = monitorInfo.rcWork
+        val appBarData =
+            ShellAPI.APPBARDATA().apply {
+                cbSize = DWORD(size().toLong())
+                rc = monitorRect
+            }
+        val message = DWORD(ABM_GETAUTOHIDEBAREX.toLong())
+        for (edge in AUTO_HIDE_EDGES) {
+            val edgeTouchesMonitor =
+                when (edge) {
+                    ShellAPI.ABE_LEFT -> workRect.left == monitorRect.left
+                    ShellAPI.ABE_TOP -> workRect.top == monitorRect.top
+                    ShellAPI.ABE_RIGHT -> workRect.right == monitorRect.right
+                    ShellAPI.ABE_BOTTOM -> workRect.bottom == monitorRect.bottom
+                    else -> false
+                }
+            if (!edgeTouchesMonitor) continue
+            appBarData.uEdge = UINT(edge.toLong())
+            if (Shell32.INSTANCE.SHAppBarMessage(message, appBarData).toLong() != 0L) {
+                return edge to monitorRect
+            }
+        }
+        return null
+    }
+
+    // Refresh hit-test geometry when the window moves, resizes, or changes monitor DPI.
     private fun updateWindowInfo() {
         User32Extend.instance?.apply {
             dpi = GetDpiForWindow(windowHandle)
             frameX = GetSystemMetricsForDpi(WinUser.SM_CXFRAME, dpi)
             frameY = GetSystemMetricsForDpi(WinUser.SM_CYFRAME, dpi)
 
-            val rect = WinDef.RECT()
-            if (GetWindowRect(windowHandle, rect)) {
-                rect.read()
-                width = rect.right - rect.left
-                height = rect.bottom - rect.top
+            if (GetWindowRect(windowHandle, windowRect)) {
+                windowRect.read()
+                width = windowRect.right - windowRect.left
+                height = windowRect.bottom - windowRect.top
             }
-            rect.clear()
+            windowInfoDirty = false
         }
     }
 

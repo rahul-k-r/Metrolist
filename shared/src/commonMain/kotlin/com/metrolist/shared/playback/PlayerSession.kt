@@ -85,7 +85,10 @@ interface PlayerSession {
         skipToPrevious()
     }
 
-    fun skipToQueueEntry(entryKey: Long)
+    fun skipToQueueEntry(
+        entryKey: Long,
+        backward: Boolean = false,
+    )
 
     fun cycleRepeatMode()
 

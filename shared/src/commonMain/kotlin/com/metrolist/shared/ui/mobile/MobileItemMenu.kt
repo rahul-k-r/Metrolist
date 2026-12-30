@@ -98,7 +98,7 @@ internal fun MobileItemMenu(
     queuePlaylistId: String?,
     removeFromPlaylist: (() -> Unit)?,
     removeLabel: String?,
-    onRenamePlaylist: (PlaylistItem) -> Unit,
+    onEditPlaylist: (PlaylistItem) -> Unit,
     onDeletePlaylist: (PlaylistItem) -> Unit,
     database: MusicDatabase,
     playbackController: PlaybackController,
@@ -193,6 +193,7 @@ internal fun MobileItemMenu(
                         onPlayNext = { playbackController.playNext(listOf(song.fromPlaylist(queuePlaylistId))) },
                         onAddToQueue = { playbackController.addToQueue(listOf(song.fromPlaylist(queuePlaylistId))) },
                         onTogglePin = pin.toggle,
+                        pinMoves = pin.moves,
                         onAddToPlaylist = {
                             onAddToPlaylist(song)
                             onDismiss()
@@ -264,9 +265,9 @@ internal fun MobileItemMenu(
                         playlist = item,
                         isFavorite = bookmark.isBookmarked,
                         onFavorite = bookmark.toggle.takeUnless { item.id.startsWith("auto:") },
-                        onRename =
+                        onEdit =
                             if (canEditPlaylist) {
-                                ({ onRenamePlaylist(item) })
+                                ({ onEditPlaylist(item) })
                             } else {
                                 null
                             },
@@ -285,6 +286,7 @@ internal fun MobileItemMenu(
                         onPlayNext = playbackActions::playNext,
                         onAddToQueue = playbackActions::addToQueue,
                         onTogglePin = pin.toggle,
+                        pinMoves = pin.moves,
                         onHideFromLibrary =
                             {
                                 HiddenLibraryItems.hide(
@@ -307,7 +309,7 @@ internal fun MobileItemMenu(
                                         MetrolistIcons.Outlined.Edit,
                                         stringResource(Res.string.edit_playlist_cover),
                                         onDismiss,
-                                        { onRenamePlaylist(item) },
+                                        { onEditPlaylist(item) },
                                     ),
                                 )
                             } else {
@@ -377,6 +379,7 @@ internal fun MobileItemMenu(
                         onPlayNext = playbackActions::playNext,
                         onAddToQueue = playbackActions::addToQueue,
                         onTogglePin = pin.toggle,
+                        pinMoves = pin.moves,
                         onShare = {
                             onDismiss()
                             onCopyText(ShareUrls.album(item.id))
@@ -413,6 +416,7 @@ internal fun MobileItemMenu(
                         onPlayNext = playbackActions::playNext,
                         onAddToQueue = playbackActions::addToQueue,
                         onTogglePin = pin.toggle,
+                        pinMoves = pin.moves,
                         onShare = {
                             onDismiss()
                             onCopyText(ShareUrls.artist(item.id))
@@ -446,6 +450,7 @@ internal fun MobileItemMenu(
                         onPlayNext = playbackActions::playNext,
                         onAddToQueue = playbackActions::addToQueue,
                         onTogglePin = pin.toggle,
+                        pinMoves = pin.moves,
                         onShare = {
                             onDismiss()
                             onCopyText(ShareUrls.podcast(item.id))

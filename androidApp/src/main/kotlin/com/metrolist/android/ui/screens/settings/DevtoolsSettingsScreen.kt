@@ -60,6 +60,8 @@ import com.metrolist.shared.generated.resources.devtools_playback_sabr_clients
 import com.metrolist.shared.generated.resources.devtools_playback_sabr_clients_description
 import com.metrolist.shared.generated.resources.devtools_switch_description
 import com.metrolist.shared.generated.resources.devtools_title
+import com.metrolist.shared.generated.resources.devtools_upstream_releases
+import com.metrolist.shared.generated.resources.devtools_upstream_releases_description
 import com.metrolist.shared.generated.resources.disable
 import com.metrolist.shared.generated.resources.settings_crash_reports_summary
 import com.metrolist.shared.settings.Settings
@@ -78,7 +80,7 @@ fun DevtoolsSettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToPlaybackBenchmark: () -> Unit,
 ) {
-    val crashContext = LocalContext.current
+    val context = LocalContext.current
     var showDisableConfirmation by remember { mutableStateOf(false) }
     val storedClientId = Settings.shared.devtoolsPlaybackClient
     val initialClientId =
@@ -124,23 +126,11 @@ fun DevtoolsSettingsScreen(
         title = stringResource(Res.string.devtools_title),
         onNavigateBack = onNavigateBack,
     ) {
-        TextButton(
-            onClick = {
-                crashContext.startActivity(CrashHandler.logsIntent(crashContext))
-            },
-            shapes = ButtonDefaults.shapes(),
-        ) {
-            Text(stringResource(Res.string.crash_logs))
-        }
-        Text(
-            stringResource(Res.string.settings_crash_reports_summary),
-            modifier = Modifier.padding(horizontal = 16.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         DevtoolsMasterCard(
             onTurnOff = { showDisableConfirmation = true },
         )
+        CrashLogsEntry(onOpen = { context.startActivity(CrashHandler.logsIntent(context)) })
+        UpstreamReleasesEntry()
         PlaybackEventLogSection()
         PlaybackBenchmarkEntry(onOpen = onNavigateToPlaybackBenchmark)
         ClientCapabilityLegend()
@@ -205,6 +195,42 @@ private fun DevtoolsMasterCard(onTurnOff: () -> Unit) {
                     checked = true,
                     trailingContent = { ExpressiveSwitch(checked = true, onCheckedChange = null) },
                     onClick = onTurnOff,
+                ),
+            ),
+    )
+}
+
+@Composable
+private fun CrashLogsEntry(onOpen: () -> Unit) {
+    Material3SettingsGroup(
+        horizontalPadding = 16.dp,
+        items =
+            listOf(
+                Material3SettingsItem(
+                    title = { Text(stringResource(Res.string.crash_logs)) },
+                    description = { Text(stringResource(Res.string.settings_crash_reports_summary)) },
+                    icon = MetrolistIcons.Outlined.Warning,
+                    trailingContent = { Icon(MetrolistIcons.Outlined.ChevronRight, contentDescription = null) },
+                    onClick = onOpen,
+                ),
+            ),
+    )
+}
+
+@Composable
+private fun UpstreamReleasesEntry() {
+    val enabled = Settings.shared.notifyUpstreamReleases
+    Material3SettingsGroup(
+        horizontalPadding = 16.dp,
+        items =
+            listOf(
+                Material3SettingsItem(
+                    title = { Text(stringResource(Res.string.devtools_upstream_releases)) },
+                    description = { Text(stringResource(Res.string.devtools_upstream_releases_description)) },
+                    icon = MetrolistIcons.Outlined.NewReleases,
+                    checked = enabled,
+                    trailingContent = { ExpressiveSwitch(checked = enabled, onCheckedChange = null) },
+                    onClick = { Settings.shared.notifyUpstreamReleases = !enabled },
                 ),
             ),
     )

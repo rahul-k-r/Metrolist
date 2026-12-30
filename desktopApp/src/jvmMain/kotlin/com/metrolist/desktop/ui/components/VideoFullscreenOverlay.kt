@@ -53,8 +53,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -127,7 +127,6 @@ import com.metrolist.shared.ui.menu.CursorDropdownMenu
 import com.metrolist.shared.ui.menu.rememberCursorContextMenuState
 import com.metrolist.shared.ui.navigation.AdaptiveWidthBreakpoint
 import com.metrolist.shared.ui.navigation.widthBreakpoint
-import com.metrolist.shared.ui.theme.uiEnhanced
 import com.metrolist.shared.utils.OsUtil
 import com.metrolist.shared.utils.ShareUrls
 import com.metrolist.shared.utils.formatDuration
@@ -176,18 +175,6 @@ fun VideoFullscreenOverlay(
             SideEffect {
                 UiState.videoFullscreenPanels.canShowBoth = availableWidth - drawerWidth * 2 >= 480.dp
             }
-
-            val animatedQueueWidth by animateDpAsState(
-                targetValue = drawerWidth,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f),
-                label = "queueWidth",
-            )
-
-            val animatedLyricsWidth by animateDpAsState(
-                targetValue = drawerWidth,
-                animationSpec = tween(durationMillis = 280, easing = EaseOutCubic),
-                label = "lyricsWidth",
-            )
 
             val totalActiveDrawerWidth =
                 (if (showQueue) drawerWidth else 0.dp) +
@@ -257,13 +244,13 @@ fun VideoFullscreenOverlay(
                         DesktopQueueContent(
                             onDismiss = { UiState.showVideoFullscreenQueue = false },
                             colorScheme = colorScheme,
-                            modifier = Modifier.width(animatedQueueWidth.coerceAtLeast(0.dp)),
+                            modifier = Modifier.width(drawerWidth.coerceAtLeast(0.dp)),
                         )
                     }
 
                     LyricsDrawer(
                         drawerOpen = showLyrics,
-                        animatedDrawerWidth = animatedLyricsWidth.coerceAtLeast(0.dp),
+                        animatedDrawerWidth = drawerWidth.coerceAtLeast(0.dp),
                         colorScheme = colorScheme,
                         onClose = { UiState.showVideoFullscreenLyrics = false },
                     )
@@ -294,7 +281,7 @@ private fun VideoPlayerArea(
     modifier: Modifier = Modifier,
 ) {
     var isControlsVisible by remember { mutableStateOf(true) }
-    var lastActivityTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val lastActivityTime = remember { longArrayOf(System.currentTimeMillis()) }
     var isDraggingSeekbar by remember { mutableStateOf(false) }
     val bottomControlsInteractionSource = remember { MutableInteractionSource() }
     val isBottomControlsHovered by bottomControlsInteractionSource.collectIsHoveredAsState()
@@ -317,8 +304,8 @@ private fun VideoPlayerArea(
     val resetInactivity =
         remember {
             {
-                isControlsVisible = true
-                lastActivityTime = System.currentTimeMillis()
+                lastActivityTime[0] = System.currentTimeMillis()
+                if (!isControlsVisible) isControlsVisible = true
             }
         }
 
@@ -349,7 +336,7 @@ private fun VideoPlayerArea(
         }
         while (true) {
             delay(250.milliseconds)
-            if (System.currentTimeMillis() - lastActivityTime >= 2500L) {
+            if (System.currentTimeMillis() - lastActivityTime[0] >= 2500L) {
                 isControlsVisible = false
                 break
             }
@@ -606,8 +593,8 @@ private fun FullscreenVideoControls(
     onShowDetailsDialog: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var isDragging by remember { mutableStateOf(false) }
-    var dragProgress by remember { mutableStateOf(0f) }
+    val isDraggingState = remember { mutableStateOf(false) }
+    val dragProgressState = remember { mutableFloatStateOf(0f) }
     val duration by PlayerState.player.duration.collectAsState(0L)
     val isLive = playerIsLiveStream()
     val isListenTogetherGuest = ListenTogetherState.isListenTogetherGuest()
@@ -656,7 +643,7 @@ private fun FullscreenVideoControls(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.Absolute.spacedBy(16.dp),
             ) {
                 val canSeek = !isListenTogetherGuest && !isLive
                 val metroTransitionState = remember { MetroProgressTransitionState() }
@@ -670,7 +657,17 @@ private fun FullscreenVideoControls(
                         songId = currentOccurrenceId,
                         metroTransitionState = metroTransitionState,
                     )
-                    val elapsedPosition = PlayerState.player.currentPosition.collectAsState(0L)
+                    val elapsedPosition =
+                        remember {
+                            PlayerState.player.currentPosition
+                                .map { (it.coerceAtLeast(0L) / 1_000L) * 1_000L }
+                                .distinctUntilChanged()
+                        }.collectAsState(
+                            (
+                                PlayerState.player.currentPosition.value
+                                    .coerceAtLeast(0L) / 1_000L
+                            ) * 1_000L,
+                        )
                     PlayerProgressTime(
                         positionProvider = { elapsedPosition.value },
                         style = MaterialTheme.typography.labelMedium,
@@ -679,7 +676,11 @@ private fun FullscreenVideoControls(
                 } else {
                     PlayerProgressTime(
                         positionProvider = {
-                            if (isDragging) (dragProgress * duration).toLong() else pendingSeek?.targetMs ?: smoothPosition.longValue
+                            if (isDraggingState.value) {
+                                (dragProgressState.floatValue * duration).toLong()
+                            } else {
+                                pendingSeek?.targetMs ?: smoothPosition.longValue
+                            }
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White.copy(alpha = 0.9f),
@@ -687,11 +688,10 @@ private fun FullscreenVideoControls(
                     PlayerSlider(
                         songId = currentOccurrenceId,
                         metroTransitionState = metroTransitionState,
-                        value =
-                            if (isDragging || pendingSeek != null) dragProgress else sampledProgress.coerceIn(0f, 1f),
+                        value = remember { sampledProgress.coerceIn(0f, 1f) },
                         valueProvider = {
                             when {
-                                isDragging -> dragProgress
+                                isDraggingState.value -> dragProgressState.floatValue
                                 pendingSeek != null -> pendingSeek!!.targetMs.toFloat() / duration
                                 duration > 0L -> (smoothPosition.longValue.toFloat() / duration).coerceIn(0f, 1f)
                                 else -> 0f
@@ -700,25 +700,26 @@ private fun FullscreenVideoControls(
                         onValueChange = {
                             if (canSeek) {
                                 pendingSeek = null
-                                isDragging = true
+                                isDraggingState.value = true
                                 onDraggingChange(true)
-                                dragProgress = it
+                                dragProgressState.floatValue = it
                                 onUserInteract()
                             }
                         },
                         onValueChangeFinished = {
                             if (canSeek) {
-                                pendingSeek = PendingSeekPosition((dragProgress * duration).toLong(), PlayerState.playbackPosition.value)
-                                isDragging = false
+                                val targetProgress = dragProgressState.floatValue
+                                pendingSeek = PendingSeekPosition((targetProgress * duration).toLong(), PlayerState.playbackPosition.value)
+                                isDraggingState.value = false
                                 onDraggingChange(false)
-                                PlayerState.seekTo(dragProgress)
+                                PlayerState.seekTo(targetProgress)
                                 onUserInteract()
                             }
                         },
                         style = Settings.shared.sliderStyle,
                         isPlaying = PlayerState.isPlaying,
                         color = colorScheme.primary,
-                        bufferedValue = PlayerState.bufferedProgress,
+                        bufferedValueProvider = { PlayerState.bufferedProgress },
                         enabled = canSeek,
                         modifier = Modifier.weight(1f).onSizeChanged { sliderWidthPx = it.width }.swallowTaps(),
                     )
@@ -760,7 +761,7 @@ private fun FullscreenVideoControls(
                             AsyncImage(
                                 url = track.previewThumbnailUrl,
                                 contentDescription = stringResource(Res.string.thumbnail),
-                                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(uiEnhanced(4.dp, 8.dp))),
+                                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f, fill = false).padding(end = 12.dp)) {

@@ -62,6 +62,7 @@ import com.metrolist.desktop.ui.DesktopDensityProvider
 import com.metrolist.desktop.ui.theme.MetrolistTheme
 import com.metrolist.desktop.utils.WindowDragHandle
 import com.metrolist.desktop.window.DesktopWindow
+import com.metrolist.desktop.window.WindowFrameStyle
 import com.metrolist.desktop.window.WindowVisibility
 import com.metrolist.desktop.window.asComposeFrameWindowScope
 import com.metrolist.desktop.window.registerGlobalHotkey
@@ -150,7 +151,7 @@ fun FloatingLyricsWindow() {
         onCloseRequest = { PlayerState.showFloatingLyrics = false },
         title = stringResource(Res.string.floating_lyrics),
         state = windowState,
-        undecorated = true,
+        frameStyle = WindowFrameStyle.Borderless,
         transparent = canBeTranslucent,
         resizable = true,
         alwaysOnTop = true,

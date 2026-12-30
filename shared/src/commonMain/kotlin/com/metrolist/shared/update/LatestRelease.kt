@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 
 /** The repository's latest stable release; GitHub excludes drafts and prereleases from `releases/latest`. */
 const val LATEST_RELEASE_URL = "https://api.github.com/repos/rahul-k-r/Metrolist/releases/latest"
+const val UPSTREAM_LATEST_RELEASE_URL = "https://api.github.com/repos/MetrolistGroup/Metrolist/releases/latest"
 
 @Serializable
 data class LatestRelease(

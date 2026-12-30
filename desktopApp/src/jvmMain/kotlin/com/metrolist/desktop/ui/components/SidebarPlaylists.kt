@@ -47,6 +47,8 @@ import com.metrolist.shared.generated.resources.drag_to_reorder_x
 import com.metrolist.shared.generated.resources.playlists
 import com.metrolist.shared.model.PlaylistItem
 import com.metrolist.shared.model.UserPlaylist
+import com.metrolist.shared.ui.components.PlaylistEditDialog
+import com.metrolist.shared.ui.components.PlaylistEditor
 import com.metrolist.shared.ui.components.PopupContent
 import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -73,7 +75,7 @@ fun SidebarPlaylists(isExpanded: Boolean) {
         orderSidebarPlaylists(LibraryContentState.userPlaylists, LibraryState.sidebarPlaylistOrder)
             .filterNot { it.sidebarKey in hidden }
     if (playlists.isEmpty()) return
-    var playlistToRename by remember { mutableStateOf<PlaylistItem?>(null) }
+    val playlistEditor = rememberDesktopPlaylistEditor()
     var playlistToDelete by remember { mutableStateOf<PlaylistItem?>(null) }
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -86,13 +88,13 @@ fun SidebarPlaylists(isExpanded: Boolean) {
                 SidebarPlaylistEntry(
                     playlist = playlist,
                     isExpanded = isExpanded,
-                    onRename = { playlistToRename = it },
+                    playlistEditor = playlistEditor,
                     onDelete = { playlistToDelete = it },
                 )
             }
         }
     }
-    PopupContent(playlistToRename) { PlaylistRenameDialog(it) { playlistToRename = null } }
+    PlaylistEditDialog(playlistEditor)
     PopupContent(playlistToDelete) { PlaylistDeleteDialog(it) { playlistToDelete = null } }
 }
 
@@ -136,7 +138,7 @@ private fun SidebarPlaylistsHeader(isExpanded: Boolean) {
 private fun SidebarPlaylistEntry(
     playlist: UserPlaylist,
     isExpanded: Boolean,
-    onRename: (PlaylistItem) -> Unit,
+    playlistEditor: PlaylistEditor,
     onDelete: (PlaylistItem) -> Unit,
 ) {
     val contextMenu = rememberCursorContextMenuState()
@@ -176,8 +178,7 @@ private fun SidebarPlaylistEntry(
             playlist = item,
             expanded = contextMenu.expanded,
             offset = contextMenu.offset,
-            pinnedId = item.id,
-            onRename = { onRename(item) }.takeIf { item.isEditable },
+            onEdit = { playlistEditor.show(item) }.takeIf { playlistEditor.canEditMetadata(item) },
             onDelete = { onDelete(item) },
             onDismiss = contextMenu::dismiss,
         )

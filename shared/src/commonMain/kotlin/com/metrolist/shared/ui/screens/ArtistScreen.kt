@@ -67,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -82,6 +83,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -91,6 +93,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -174,7 +178,6 @@ import com.metrolist.shared.ui.components.animatedCurrentSongArtworkShape
 import com.metrolist.shared.ui.components.carouselArtworkShape
 import com.metrolist.shared.ui.components.currentSongSemantics
 import com.metrolist.shared.ui.components.images.AsyncImage
-import com.metrolist.shared.ui.components.isHiddenByAiLabel
 import com.metrolist.shared.ui.components.loadingShimmer
 import com.metrolist.shared.ui.components.rememberCurrentSongArtworkRotation
 import com.metrolist.shared.ui.components.squareArtworkSlot
@@ -187,21 +190,27 @@ import com.metrolist.shared.ui.navigation.ContentMaxWidth
 import com.metrolist.shared.ui.navigation.navigationPageSource
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.navigation.widthBreakpoint
-import com.metrolist.shared.ui.theme.uiEnhanced
+import com.metrolist.shared.ui.theme.morphSafe
+import com.metrolist.shared.ui.tv.tvCarouselItem
+import com.metrolist.shared.ui.tv.tvRevealWhole
+import com.metrolist.shared.ui.tv.tvRowActions
 import com.metrolist.shared.ui.utils.DragScrollableColumn
 import com.metrolist.shared.ui.utils.carouselScroll
 import com.metrolist.shared.ui.utils.desktopArrowScroll
 import com.metrolist.shared.ui.utils.rememberGalleryFlingBehavior
+import com.metrolist.shared.ui.utils.turn
 import com.metrolist.shared.utils.formatDuration
 import com.metrolist.shared.utils.highResolutionArtworkUrl
 import com.metrolist.shared.utils.isPullToRefreshSupported
 import com.metrolist.shared.utils.monthlyAudienceText
 import com.metrolist.shared.utils.parseAudienceCount
 import com.metrolist.shared.utils.withoutPlaybackCountLabel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun ArtistScreen(
@@ -360,7 +369,7 @@ private fun ArtistScreenLayout(
             }
         }
 
-        if (isPullToRefreshSupported) {
+        if (isPullToRefreshSupported && !LocalIsTv.current) {
             var userRefreshing by remember { mutableStateOf(false) }
             val isLoadingNow by rememberUpdatedState(isLoading && hasContent)
             LaunchedEffect(userRefreshing) {
@@ -447,7 +456,7 @@ private fun ArtistScreenContent(
     val librarySection = remember(page) { page.librarySection }
     val isTv = LocalIsTv.current
     val contentFocusRequester = remember { FocusRequester() }
-    val contentFocus = if (isTv) Modifier.focusRequester(contentFocusRequester).focusGroup() else Modifier
+    val contentFocus = if (isTv) Modifier.focusRequester(contentFocusRequester).focusRestorer().focusGroup() else Modifier
     val containerTop = remember { mutableFloatStateOf(0f) }
     BoxWithConstraints(
         modifier =
@@ -546,30 +555,50 @@ private fun ArtistScreenContent(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .drawBehind {
-                        // Items below the header gap are transparent, so paint the page behind them.
-                        val top = heroCoverTop().coerceAtLeast(0f)
-                        // Keep the feather in the gap under the hero controls; their translucent pills would show it.
-                        val featherPx = heroControlsBottomPadding(compact = !isWide).toPx()
-                        val featherTop = (top - featherPx).coerceAtLeast(0f)
-                        if (top > featherTop) {
+                    .drawWithCache {
+                        val featherPx = heroControlsBottomPadding(compact = !isWide).toPx().coerceAtLeast(1f)
+                        val featherBrush =
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                1f to surface,
+                                startY = 0f,
+                                endY = featherPx,
+                            )
+                        onDrawBehind {
+                            // Items below the header gap are transparent, so paint the page behind them.
+                            val top = heroCoverTop().coerceAtLeast(0f)
+                            // Keep the feather in the gap under the hero controls; their translucent pills would show it.
+                            val featherTop = (top - featherPx).coerceAtLeast(0f)
+                            val featherHeight = top - featherTop
+                            if (featherHeight > 0f) {
+                                if (featherHeight >= featherPx) {
+                                    translate(top = featherTop) {
+                                        drawRect(
+                                            brush = featherBrush,
+                                            topLeft = Offset.Zero,
+                                            size = Size(size.width, featherPx),
+                                        )
+                                    }
+                                } else {
+                                    // Scale the cached feather gradient to fit the clipped top gap so y = 0 stays transparent.
+                                    withTransform({
+                                        translate(top = featherTop)
+                                        scale(scaleX = 1f, scaleY = featherHeight / featherPx, pivot = Offset.Zero)
+                                    }) {
+                                        drawRect(
+                                            brush = featherBrush,
+                                            topLeft = Offset.Zero,
+                                            size = Size(size.width, featherPx),
+                                        )
+                                    }
+                                }
+                            }
                             drawRect(
-                                brush =
-                                    Brush.verticalGradient(
-                                        0f to Color.Transparent,
-                                        1f to surface,
-                                        startY = featherTop,
-                                        endY = top,
-                                    ),
-                                topLeft = Offset(0f, featherTop),
-                                size = Size(size.width, top - featherTop),
+                                color = surface,
+                                topLeft = Offset(0f, top),
+                                size = Size(size.width, (size.height - top).coerceAtLeast(0f)),
                             )
                         }
-                        drawRect(
-                            color = surface,
-                            topLeft = Offset(0f, top),
-                            size = Size(size.width, (size.height - top).coerceAtLeast(0f)),
-                        )
                     }.desktopArrowScroll(listState)
                     .then(contentFocus)
                     .then(
@@ -663,66 +692,101 @@ private fun ArtistScreenContent(
         }
         val barMenuClick = onMenuClick.takeIf { isCompact }
         if (onBackClick != null || barMenuClick != null || onRefreshClick != null) {
-            // The bar turns opaque only once the hero image is fully behind it, so no strip of it shows below the bar.
-            val showAppBar by remember(listState, heroCoverTop) {
-                derivedStateOf {
-                    listState.firstVisibleItemIndex > 0 ||
-                        containerTop.floatValue + heroCoverTop() <= appBarBottom.floatValue
-                }
-            }
-            LaunchedEffect(showAppBar) { onAppBarVisibleChange(showAppBar) }
-            val progress by animateFloatAsState(if (showAppBar) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
-            val surface = MaterialTheme.colorScheme.surface
-            val iconColor = lerp(Color.White, MaterialTheme.colorScheme.onSurface, progress)
-            // The list starts behind this bar, so D-pad focus search never treats it as below.
-            val buttonModifier =
-                Modifier
-                    .drawBehind { drawCircle(Color.Black, alpha = 0.4f * (1f - progress)) }
-                    .focusProperties { if (isTv) down = contentFocusRequester }
-            TopAppBar(
-                title = {
-                    Text(
-                        artist.displayTitle,
-                        modifier =
-                            Modifier
-                                .graphicsLayer { alpha = progress }
-                                .then(if (isPlaceholder) Modifier.clearAndSetSemantics {} else Modifier),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = {
-                    if (onBackClick != null) {
-                        IconButton(onClick = onBackClick, modifier = buttonModifier, shapes = IconButtonDefaults.shapes()) {
-                            Icon(MetrolistIcons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back), tint = iconColor)
-                        }
-                    }
-                },
-                actions = {
-                    if (onRefreshClick != null) {
-                        IconButton(onClick = onRefreshClick, modifier = buttonModifier, shapes = IconButtonDefaults.shapes()) {
-                            Icon(MetrolistIcons.Outlined.Refresh, stringResource(Res.string.artist_refresh), tint = iconColor)
-                        }
-                    }
-                    if (barMenuClick != null) {
-                        IconButton(
-                            onClick = barMenuClick,
-                            modifier = buttonModifier.navigationPopupSource(),
-                            shapes = IconButtonDefaults.shapes(),
-                        ) {
-                            Icon(MetrolistIcons.Default.MoreVert, stringResource(Res.string.artist_actions), tint = iconColor)
-                        }
-                    }
-                },
-                modifier =
-                    Modifier
-                        .onGloballyPositioned { appBarBottom.floatValue = it.boundsInWindow().bottom }
-                        .drawBehind { drawRect(surface, alpha = progress) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                windowInsets = headerWindowInsets,
+            ArtistTopAppBarOverlay(
+                title = artist.displayTitle,
+                isPlaceholder = isPlaceholder,
+                listState = listState,
+                heroCoverTop = heroCoverTop,
+                containerTop = { containerTop.floatValue },
+                appBarBottom = { appBarBottom.floatValue },
+                onAppBarBottomChanged = { appBarBottom.floatValue = it },
+                onAppBarVisibleChange = onAppBarVisibleChange,
+                onBackClick = onBackClick,
+                onRefreshClick = onRefreshClick,
+                barMenuClick = barMenuClick,
+                isTv = isTv,
+                contentFocusRequester = contentFocusRequester,
+                headerWindowInsets = headerWindowInsets,
             )
         }
     }
+}
+
+@Composable
+private fun ArtistTopAppBarOverlay(
+    title: String,
+    isPlaceholder: Boolean,
+    listState: LazyListState,
+    heroCoverTop: () -> Float,
+    containerTop: () -> Float,
+    appBarBottom: () -> Float,
+    onAppBarBottomChanged: (Float) -> Unit,
+    onAppBarVisibleChange: (Boolean) -> Unit,
+    onBackClick: (() -> Unit)?,
+    onRefreshClick: (() -> Unit)?,
+    barMenuClick: (() -> Unit)?,
+    isTv: Boolean,
+    contentFocusRequester: FocusRequester,
+    headerWindowInsets: WindowInsets,
+) {
+    // The bar turns opaque only once the hero image is fully behind it, so no strip of it shows below the bar.
+    val showAppBar by remember(listState, heroCoverTop) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 ||
+                containerTop() + heroCoverTop() <= appBarBottom()
+        }
+    }
+    LaunchedEffect(showAppBar) { onAppBarVisibleChange(showAppBar) }
+    val progress by animateFloatAsState(if (showAppBar) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
+    val surface = MaterialTheme.colorScheme.surface
+    val iconColor = lerp(Color.White, MaterialTheme.colorScheme.onSurface, progress)
+    // The list starts behind this bar, so D-pad focus search never treats it as below.
+    val buttonModifier =
+        Modifier
+            .drawBehind { drawCircle(Color.Black, alpha = 0.4f * (1f - progress)) }
+            .focusProperties { if (isTv) down = contentFocusRequester }
+    TopAppBar(
+        title = {
+            Text(
+                title,
+                modifier =
+                    Modifier
+                        .graphicsLayer { alpha = progress }
+                        .then(if (isPlaceholder) Modifier.clearAndSetSemantics {} else Modifier),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        navigationIcon = {
+            if (onBackClick != null) {
+                IconButton(onClick = onBackClick, modifier = buttonModifier, shapes = IconButtonDefaults.shapes()) {
+                    Icon(MetrolistIcons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.back), tint = iconColor)
+                }
+            }
+        },
+        actions = {
+            if (onRefreshClick != null) {
+                IconButton(onClick = onRefreshClick, modifier = buttonModifier, shapes = IconButtonDefaults.shapes()) {
+                    Icon(MetrolistIcons.Outlined.Refresh, stringResource(Res.string.artist_refresh), tint = iconColor)
+                }
+            }
+            if (barMenuClick != null) {
+                IconButton(
+                    onClick = barMenuClick,
+                    modifier = buttonModifier.navigationPopupSource(),
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(MetrolistIcons.Default.MoreVert, stringResource(Res.string.artist_actions), tint = iconColor)
+                }
+            }
+        },
+        modifier =
+            Modifier
+                .onGloballyPositioned { onAppBarBottomChanged(it.boundsInWindow().bottom) }
+                .drawBehind { drawRect(surface, alpha = progress) },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        windowInsets = headerWindowInsets,
+    )
 }
 
 @Composable
@@ -778,7 +842,7 @@ private fun ArtistLoadingSections(
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        ArtistPlaceholderBlock(Modifier.size(imageSize), RoundedCornerShape(uiEnhanced(6.dp, 12.dp)))
+                        ArtistPlaceholderBlock(Modifier.size(imageSize), RoundedCornerShape(12.dp))
                         Column(Modifier.height(imageSize).weight(1f)) {
                             ArtistPlaceholderText(
                                 if (isSpacious) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
@@ -981,8 +1045,10 @@ private fun ArtistHeader(
     scrollCollapseProgress: () -> Float = { 0f },
     contentAlpha: () -> Float = { 1f },
 ) {
-    val isHeroVisible by remember(contentAlpha) {
-        derivedStateOf { contentAlpha() > 0f }
+    val isTv = LocalIsTv.current
+    // The D-pad passes over disabled buttons, so on TV the faded hero stays reachable and scrolls back in on focus.
+    val isHeroVisible by remember(contentAlpha, isTv) {
+        derivedStateOf { isTv || contentAlpha() > 0f }
     }
     val actionsEnabled = !isPlaceholder && isHeroVisible
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
@@ -1004,7 +1070,7 @@ private fun ArtistHeader(
         )
 
     Box(
-        modifier = Modifier.fillMaxWidth().heightIn(min = heroHeight),
+        modifier = Modifier.fillMaxWidth().tvRevealWhole().heightIn(min = heroHeight),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
@@ -1057,8 +1123,8 @@ private fun ArtistHeader(
                             },
                             modifier =
                                 (if (showLogo) titleModifier else Modifier)
-                                    .width(if (useCompactControls) 260.dp else 380.dp)
-                                    .height(if (useCompactControls) 56.dp else 74.dp)
+                                    .width(if (useCompactControls) 280.dp else 440.dp)
+                                    .height(if (useCompactControls) 76.dp else 108.dp)
                                     .alpha(if (showLogo) 1f else 0f),
                         )
                     }
@@ -1111,9 +1177,9 @@ private fun ArtistHeader(
                     )
                 } else {
                     val pillPadding = if (useCompactControls) PaddingValues(horizontal = 12.dp) else ButtonDefaults.ContentPadding
-                    val leadingToggleShapes = ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    val middleToggleShapes = ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    val trailingToggleShapes = ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    val leadingToggleShapes = ButtonGroupDefaults.connectedLeadingButtonShapes().morphSafe()
+                    val middleToggleShapes = ButtonGroupDefaults.connectedMiddleButtonShapes().morphSafe()
+                    val trailingToggleShapes = ButtonGroupDefaults.connectedTrailingButtonShapes().morphSafe()
                     val leadingShapes =
                         ButtonDefaults.shapes(
                             shape = leadingToggleShapes.shape,
@@ -1348,6 +1414,9 @@ private fun ArtistHeader(
     }
 }
 
+// Longer than the image loader's 200 ms crossfade.
+private val PhotoFadeInDuration = 300.milliseconds
+
 @Composable
 private fun ArtistHeaderImage(
     imageUrl: String?,
@@ -1374,6 +1443,15 @@ private fun ArtistHeaderImage(
             else -> BiasAlignment(0f, -0.65f)
         }
     val surface = MaterialTheme.colorScheme.surface
+    // The square photo covers the whole header, so once it has faded in the blur below it is never seen.
+    var photoLoaded by remember(currentUrl) { mutableStateOf(false) }
+    val backdropCovered by produceState(false, square, photoLoaded) {
+        value = false
+        if (square && photoLoaded) {
+            delay(PhotoFadeInDuration)
+            value = true
+        }
+    }
     Box(modifier) {
         if (headerVideoLayer != null) {
             AsyncImage(
@@ -1399,12 +1477,14 @@ private fun ArtistHeaderImage(
                 )
             }
         } else {
-            BlurredArtworkBackground(
-                url = currentUrl,
-                modifier = Modifier.fillMaxSize(),
-                blurRadiusPx = with(LocalDensity.current) { 48.dp.toPx() },
-                verticalBias = if (isWide) -0.35f else -0.65f,
-            )
+            if (!backdropCovered) {
+                BlurredArtworkBackground(
+                    url = currentUrl,
+                    modifier = Modifier.fillMaxSize(),
+                    blurRadiusPx = with(LocalDensity.current) { 48.dp.toPx() },
+                    verticalBias = if (isWide) -0.35f else -0.65f,
+                )
+            }
             Box(
                 modifier =
                     Modifier
@@ -1419,6 +1499,7 @@ private fun ArtistHeaderImage(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                     alignment = imageAlignment,
+                    onImageLoaded = { photoLoaded = it },
                 )
             }
         }
@@ -1581,6 +1662,7 @@ private fun ArtistSectionContent(
                         .fillMaxWidth()
                         .navigationPageSource(token)
                         .artworkMenuActions({ onItemLongClick(release) }, menuLabel)
+                        .tvRowActions()
                         .combinedClickable(
                             onClick = {
                                 artworkSource.select()
@@ -1592,7 +1674,7 @@ private fun ArtistSectionContent(
             ) {
                 AsyncImage(
                     release.thumbnail.orEmpty(),
-                    modifier = artworkSource.modifier(uiEnhanced(6.dp, 12.dp)).size(imageSize),
+                    modifier = artworkSource.modifier(12.dp).size(imageSize),
                     contentScale = ContentScale.Crop,
                 )
                 Column(Modifier.height(imageSize).weight(1f)) {
@@ -1666,6 +1748,7 @@ private fun ArtistSectionContent(
                 }
                 YTGridItem(
                     item = item,
+                    modifier = Modifier.tvCarouselItem(carouselState, index, carouselItemDrawInfo),
                     onClick = { onItemClick(item) },
                     onLongClick = { onItemLongClick(item) },
                     fillWidth = true,
@@ -1765,7 +1848,7 @@ private fun ArtistSectionContent(
                     (item as? AlbumItem)?.let { album ->
                         AlbumArtworkSource(album, token) { onAlbumArtworkClick?.invoke(album, token) ?: onItemClick(album) }
                     }
-                Box(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().tvCarouselItem(carouselState, index, carouselItemDrawInfo)) {
                     YTGridItem(
                         item = item,
                         onClick = {
@@ -1779,7 +1862,6 @@ private fun ArtistSectionContent(
                         squareArtwork = true,
                         artworkModifier = Modifier.maskClip(carouselArtworkShape(item)),
                         carouselItemDrawInfo = carouselItemDrawInfo,
-                        onAlbumPlay = onPlayItem?.let { play -> { play(item) } }.takeIf { item is AlbumItem },
                         contentPadding = 0.dp,
                         isCurrent = item is SongItem && item.id == currentSongId,
                         isPlaying = isPlaying && item.id == currentSongId,
@@ -1871,6 +1953,7 @@ private fun ArtistWideSpotlightSection(
                                 .clip(RoundedCornerShape(12.dp))
                                 .navigationPageSource(token)
                                 .artworkMenuActions({ onItemLongClick(latestRelease) }, menuLabel)
+                                .tvRowActions()
                                 .combinedClickable(
                                     onClick = { artworkSource.select() },
                                     onLongClick = { onItemLongClick(latestRelease) },
@@ -1881,7 +1964,7 @@ private fun ArtistWideSpotlightSection(
                     ) {
                         AsyncImage(
                             latestRelease.thumbnail.orEmpty(),
-                            modifier = artworkSource.modifier(uiEnhanced(8.dp, 12.dp)).size(imageSize),
+                            modifier = artworkSource.modifier(12.dp).size(imageSize),
                             contentScale = ContentScale.Crop,
                         )
                         Column(
@@ -2002,7 +2085,6 @@ private fun ArtistCompactSongColumn(
 ) {
     Column(modifier = modifier) {
         for ((index, song) in songs.withIndex()) {
-            if (song.isHiddenByAiLabel()) continue
             key(song.id, index) {
                 val isCurrent = song.id == currentSongId
                 val isSongPlaying = isPlaying && isCurrent
@@ -2010,7 +2092,7 @@ private fun ArtistCompactSongColumn(
                 val row: @Composable () -> Unit = {
                     val colors = animateCurrentSongColors(isCurrent)
                     val artworkShape = animatedCurrentSongArtworkShape(isCurrent, RoundedCornerShape(6.dp))
-                    val artworkRotation by rememberCurrentSongArtworkRotation(isCurrent, isSongPlaying)
+                    val artworkRotation = rememberCurrentSongArtworkRotation(isCurrent, isSongPlaying)
                     Row(
                         modifier =
                             Modifier
@@ -2019,6 +2101,7 @@ private fun ArtistCompactSongColumn(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(colors.container)
                                 .currentSongSemantics(isCurrent, isSongPlaying)
+                                .tvRowActions()
                                 .clickable { onSongClick(song) }
                                 .onSecondaryClick { onSongMenu(song) }
                                 .padding(horizontal = 6.dp, vertical = 5.dp),
@@ -2027,7 +2110,7 @@ private fun ArtistCompactSongColumn(
                         Box(
                             Modifier
                                 .squareArtworkSlot(44.dp, if (isCurrent) 1f else song.previewAspectRatio)
-                                .graphicsLayer { rotationZ = artworkRotation }
+                                .turn { artworkRotation.value }
                                 .clip(artworkShape),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -2035,7 +2118,7 @@ private fun ArtistCompactSongColumn(
                                 modifier =
                                     Modifier
                                         .fillMaxSize()
-                                        .graphicsLayer { rotationZ = -artworkRotation },
+                                        .graphicsLayer { rotationZ = -artworkRotation.value },
                             ) {
                                 AsyncImage(
                                     url = song.previewThumbnailUrl,
@@ -2179,12 +2262,11 @@ private fun ArtistSongListItem(
     onLikeClick: (() -> Unit)?,
     onMenuClick: () -> Unit,
 ) {
-    if (song.isHiddenByAiLabel()) return
     val colors = animateCurrentSongColors(isCurrent)
     val contentColor = colors.content
     val subtitleColor = colors.subtitle
     val artworkShape = animatedCurrentSongArtworkShape(isCurrent, RoundedCornerShape(4.dp))
-    val artworkRotation by rememberCurrentSongArtworkRotation(isCurrent, isPlaying)
+    val artworkRotation = rememberCurrentSongArtworkRotation(isCurrent, isPlaying)
     Row(
         modifier =
             Modifier
@@ -2193,6 +2275,7 @@ private fun ArtistSongListItem(
                 .clip(if (isCurrent) CircleShape else RoundedCornerShape(8.dp))
                 .background(colors.container)
                 .currentSongSemantics(isCurrent, isPlaying)
+                .tvRowActions()
                 .clickable(onClick = onClick)
                 .onSecondaryClick(onMenuClick)
                 .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -2201,7 +2284,7 @@ private fun ArtistSongListItem(
         Box(
             Modifier
                 .squareArtworkSlot(40.dp, if (isCurrent) 1f else song.previewAspectRatio)
-                .graphicsLayer { rotationZ = artworkRotation }
+                .turn { artworkRotation.value }
                 .clip(artworkShape),
             contentAlignment = Alignment.Center,
         ) {
@@ -2209,7 +2292,7 @@ private fun ArtistSongListItem(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer { rotationZ = -artworkRotation },
+                        .graphicsLayer { rotationZ = -artworkRotation.value },
             ) {
                 AsyncImage(url = song.previewThumbnailUrl, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }

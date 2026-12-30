@@ -339,7 +339,6 @@ fun ActiveLyricsLineContent(
     maxLines: Int = Int.MAX_VALUE,
     fillWidth: Boolean = true,
     mainLineOnly: Boolean = false,
-    useFixedTone: Boolean = true,
     mainLineMinFontSize: TextUnit? = null,
     animateWords: Boolean = !mainLineOnly,
 ) {
@@ -519,7 +518,6 @@ fun ActiveLyricsLineContent(
                     textMeasurer = textMeasurer,
                     isPlaying = isPlaying,
                     animationStyle = animationStyle,
-                    useFixedTone = useFixedTone,
                     romanizedWords = secondaryWords,
                     romanizedText = secondaryText,
                     showSyllableRomanization = showSyllableRomanization,
@@ -560,7 +558,6 @@ fun ActiveLyricsLineContent(
                         textMeasurer = textMeasurer,
                         isPlaying = isPlaying,
                         animationStyle = animationStyle,
-                        useFixedTone = useFixedTone,
                         showSyllableRomanization = false,
                     )
                 } else if (remember(displayedSecondary) { isJoiningScript(displayedSecondary) }) {
@@ -1066,7 +1063,7 @@ internal fun InlineLyricsLine(
                     } else {
                         Modifier
                     },
-                ).padding(horizontal = LYRICS_LINE_HORIZONTAL_PADDING, vertical = if (compactLines) 2.dp else 12.dp),
+                ).padding(horizontal = LYRICS_LINE_HORIZONTAL_PADDING, vertical = 12.dp),
         contentAlignment =
             when (visualAlignment) {
                 TextAlign.Center -> Alignment.Center

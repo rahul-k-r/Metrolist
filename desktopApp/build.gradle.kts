@@ -138,7 +138,8 @@ val desktopMemoryJvmArgs =
         "-XX:TieredStopAtLevel=1",
         "-XX:CICompilerCount=1",
         "-XX:InitialCodeCacheSize=2m",
-        "-XX:ReservedCodeCacheSize=12m",
+        // Upstream's 12m fills up during normal use, and every sweep is then a full stop-the-world SerialGC collection.
+        "-XX:ReservedCodeCacheSize=32m",
         "-XX:TrimNativeHeapInterval=5000",
         "-XX:+UseCompactObjectHeaders",
         "-Djdk.nio.maxCachedBufferSize=65536",

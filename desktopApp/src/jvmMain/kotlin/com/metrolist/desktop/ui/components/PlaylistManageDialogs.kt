@@ -12,40 +12,55 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import com.metrolist.desktop.state.app.AppState
 import com.metrolist.desktop.state.content.LibraryContentState
-import com.metrolist.desktop.ui.screens.PlaylistNameDialog
+import com.metrolist.desktop.utils.pickDesktopFile
+import com.metrolist.desktop.utils.playlistCoverExtensions
+import com.metrolist.desktop.utils.readPlaylistCover
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.action_cannot_be_undone
 import com.metrolist.shared.generated.resources.cancel
 import com.metrolist.shared.generated.resources.delete
 import com.metrolist.shared.generated.resources.delete_playlist_confirm
+import com.metrolist.shared.generated.resources.edit_playlist_cover
 import com.metrolist.shared.generated.resources.error_occurred
-import com.metrolist.shared.generated.resources.playlist_rename_action
+import com.metrolist.shared.generated.resources.playlist_cover_updated
 import com.metrolist.shared.generated.resources.remove_from_library
-import com.metrolist.shared.generated.resources.rename_playlist_dialog_title
 import com.metrolist.shared.model.PlaylistItem
+import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.ui.components.AlertDialog
+import com.metrolist.shared.ui.components.PlaylistEditor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun PlaylistRenameDialog(
-    playlist: PlaylistItem,
-    onDismiss: () -> Unit,
-) {
-    var name by remember(playlist.id) { mutableStateOf(playlist.title) }
-    PlaylistNameDialog(
-        title = stringResource(Res.string.rename_playlist_dialog_title),
-        confirmActionLabel = stringResource(Res.string.playlist_rename_action),
-        value = name,
-        onValueChange = { name = it },
-        onDismiss = onDismiss,
-    ) {
-        LibraryContentState.renamePlaylist(playlist, name) {}
-        onDismiss()
+internal fun rememberDesktopPlaylistEditor(): PlaylistEditor {
+    val coverPickerTitle by rememberUpdatedState(stringResource(Res.string.edit_playlist_cover))
+    val coverUpdatedText by rememberUpdatedState(stringResource(Res.string.playlist_cover_updated))
+    return remember {
+        PlaylistEditor(
+            scope = AppState.scope,
+            update = LibraryContentState::updatePlaylist,
+            loadDescription = LibraryContentState::loadPlaylistDescription,
+            canEditRemote = { GlobalYouTubeRepository.instance.canManagePlaylists() },
+            pickCover = {
+                pickDesktopFile(coverPickerTitle, playlistCoverExtensions.toList())?.let { file ->
+                    withContext(Dispatchers.IO) { readPlaylistCover(file) }
+                }
+            },
+            saveCover = { playlist, image, uploadToYouTube ->
+                LibraryContentState.savePlaylistCover(playlist, image, uploadToYouTube).onSuccess {
+                    AppState.scope.launch { AppState.snackbarHostState.showSnackbar(coverUpdatedText) }
+                }
+            },
+        )
     }
 }
 

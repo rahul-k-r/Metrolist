@@ -409,7 +409,8 @@ class IncrementalPlaylistTest {
           ${if (index + 1 < count) ",\"continuations\":[{\"nextContinuationData\":{\"continuation\":\"${index + 1}\"}}]" else ""}
         }"""
         return if (index == 0) {
-            """{"contents":{"sectionListRenderer":{"contents":[{"musicPlaylistShelfRenderer":$shelf}]}}}"""
+            """{"header":{"musicResponsiveHeaderRenderer":{"title":{"runs":[{"text":"Playlist"}]}}},
+              "contents":{"sectionListRenderer":{"contents":[{"musicPlaylistShelfRenderer":$shelf}]}}}"""
         } else {
             """{"continuationContents":{"musicPlaylistShelfContinuation":$shelf}}"""
         }

@@ -69,6 +69,7 @@ import com.metrolist.desktop.ui.components.LibraryItemContextMenu
 import com.metrolist.desktop.ui.components.PlaylistContextMenu
 import com.metrolist.desktop.ui.components.PodcastContextMenu
 import com.metrolist.desktop.ui.components.SongContextMenu
+import com.metrolist.desktop.ui.components.rememberDesktopPlaylistEditor
 import com.metrolist.shared.db.isHistoryPlaylistId
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.action_cannot_be_undone
@@ -80,6 +81,7 @@ import com.metrolist.shared.generated.resources.create_playlist
 import com.metrolist.shared.generated.resources.create_playlist_dialog_title
 import com.metrolist.shared.generated.resources.delete
 import com.metrolist.shared.generated.resources.delete_playlist_confirm
+import com.metrolist.shared.generated.resources.edit_playlist_cover
 import com.metrolist.shared.generated.resources.error_occurred
 import com.metrolist.shared.generated.resources.grid_view
 import com.metrolist.shared.generated.resources.hidden_items_count
@@ -92,9 +94,7 @@ import com.metrolist.shared.generated.resources.loading
 import com.metrolist.shared.generated.resources.new_playlist
 import com.metrolist.shared.generated.resources.playlist_create_action
 import com.metrolist.shared.generated.resources.playlist_name
-import com.metrolist.shared.generated.resources.playlist_rename_action
 import com.metrolist.shared.generated.resources.remove_from_library
-import com.metrolist.shared.generated.resources.rename_playlist_dialog_title
 import com.metrolist.shared.generated.resources.restore
 import com.metrolist.shared.generated.resources.sort_options
 import com.metrolist.shared.model.AlbumItem
@@ -115,8 +115,9 @@ import com.metrolist.shared.state.AlbumLikeState
 import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.components.FabMenuPopup
 import com.metrolist.shared.ui.components.LibraryItemContainer
+import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.PlaylistDeleteConfirmation
-import com.metrolist.shared.ui.components.PopupContent
+import com.metrolist.shared.ui.components.PlaylistEditDialog
 import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.components.ScrollingAddButton
 import com.metrolist.shared.ui.components.images.AsyncImage
@@ -190,7 +191,8 @@ fun LibraryScreen(
     var showNewPlaylistMenu by remember { mutableStateOf(false) }
     var createName by remember { mutableStateOf("") }
     var createDraftRevision by remember { mutableLongStateOf(0L) }
-    val renameDialog = remember { PlaylistRenameDialogState() }
+    val coverPickerTitle = stringResource(Res.string.edit_playlist_cover)
+    val playlistEditor = rememberDesktopPlaylistEditor()
     val deleteConfirmationScope = rememberCoroutineScope()
     val deleteConfirmation = remember { PlaylistDeleteConfirmation(deleteConfirmationScope) }
     var showHiddenItems by remember { mutableStateOf(false) }
@@ -244,7 +246,6 @@ fun LibraryScreen(
                 currentSongId = PlayerState.currentTrack?.id,
                 isPlaying = PlayerState.isPlaying,
                 onAutoPlaylistClick = LibraryState::navigateToAutoPlaylist,
-                onPlayAlbum = { album -> PlaylistAlbumState.playAlbum(album.id) },
                 searchQuery = searchQuery,
                 isSearchOpen = isSearchOpen,
                 onSearchQueryChange = {
@@ -267,7 +268,6 @@ fun LibraryScreen(
                     val playlist = item as? PlaylistItem
                     val contextMenu = rememberCursorContextMenuState()
                     val menuMount = remember(hiddenItem.key) { LibraryItemMenuMount() }
-                    val pinnedId = playlist?.id ?: "auto:${hiddenItem.id}"
                     LibraryItemContainer(
                         isGridView = isGridView,
                         onMenuClick = contextMenu::open,
@@ -339,7 +339,6 @@ fun LibraryScreen(
                                         }
                                     },
                                     onHideFromLibrary = hideFromLibrary,
-                                    pinnedId = pinnedId,
                                     onDismiss = contextMenu::dismiss,
                                 )
                             }
@@ -350,7 +349,6 @@ fun LibraryScreen(
                                     expanded = contextMenu.expanded,
                                     offset = contextMenu.offset,
                                     onHideFromLibrary = hideFromLibrary,
-                                    pinnedId = pinnedId,
                                     onDismiss = contextMenu::dismiss,
                                 )
                             }
@@ -362,12 +360,17 @@ fun LibraryScreen(
                                     expanded = contextMenu.expanded,
                                     offset = contextMenu.offset,
                                     onHideFromLibrary = hideFromLibrary.takeUnless { isHistoryPlaylist },
-                                    pinnedId = pinnedId,
-                                    onRename =
-                                        item.takeIf { it.isEditable }?.let {
-                                            {
-                                                renameDialog.open(it)
-                                            }
+                                    onEdit = { playlistEditor.show(item) }.takeIf { playlistEditor.canEditMetadata(item) },
+                                    additionalActions =
+                                        if (playlistEditor.canEditMetadata(item)) {
+                                            emptyList()
+                                        } else {
+                                            listOf(
+                                                PlayerMenuAction(MetrolistIcons.Outlined.Edit, coverPickerTitle) {
+                                                    playlistEditor.show(item)
+                                                    contextMenu.dismiss()
+                                                },
+                                            )
                                         },
                                     onDelete =
                                         {
@@ -383,7 +386,6 @@ fun LibraryScreen(
                                     expanded = contextMenu.expanded,
                                     offset = contextMenu.offset,
                                     onRemoveFromLibrary = hideFromLibrary,
-                                    pinnedId = pinnedId,
                                     onDismiss = contextMenu::dismiss,
                                 )
                             }
@@ -391,7 +393,6 @@ fun LibraryScreen(
                             else -> {
                                 LibraryItemContextMenu(
                                     playlist = playlist,
-                                    pinnedId = pinnedId,
                                     expanded = contextMenu.expanded,
                                     offset = contextMenu.offset,
                                     onDismiss = contextMenu::dismiss,
@@ -512,19 +513,7 @@ fun LibraryScreen(
             }
         }
     }
-    PopupContent(renameDialog.playlist) {
-        PlaylistNameDialog(
-            title = stringResource(Res.string.rename_playlist_dialog_title),
-            confirmActionLabel = stringResource(Res.string.playlist_rename_action),
-            value = renameDialog.name,
-            onValueChange = { renameDialog.name = it },
-            onDismiss = renameDialog::dismiss,
-            isSaving = renameDialog.isSaving,
-            error = if (renameDialog.failed) stringResource(Res.string.error_occurred) else null,
-        ) {
-            renameDialog.submit(LibraryContentState::renamePlaylist)
-        }
-    }
+    PlaylistEditDialog(playlistEditor)
     deleteConfirmation.request?.let { request ->
         val playlist = request.playlist
         val deletesPlaylist = playlist.isLocal || playlist.isEditable
@@ -613,8 +602,6 @@ internal fun PlaylistNameDialog(
     value: String,
     onValueChange: (String) -> Unit,
     onDismiss: () -> Unit,
-    isSaving: Boolean = false,
-    error: String? = null,
     onConfirm: () -> Unit,
 ) {
     AlertDialog(
@@ -624,15 +611,12 @@ internal fun PlaylistNameDialog(
             OutlinedTextField(
                 value,
                 onValueChange,
-                enabled = !isSaving,
                 label = { Text(stringResource(Res.string.playlist_name)) },
                 singleLine = true,
-                isError = error != null,
-                supportingText = if (error != null) ({ Text(error) }) else null,
             )
         },
         confirmButton = {
-            TextButton(enabled = !isSaving && value.isNotBlank(), onClick = onConfirm, shapes = ButtonDefaults.shapes()) {
+            TextButton(enabled = value.isNotBlank(), onClick = onConfirm, shapes = ButtonDefaults.shapes()) {
                 Text(confirmActionLabel)
             }
         },

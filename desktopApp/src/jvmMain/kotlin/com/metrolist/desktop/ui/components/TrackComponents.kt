@@ -103,6 +103,7 @@ import com.metrolist.shared.settings.displayNames
 import com.metrolist.shared.settings.displayTitle
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.state.SongMetadataState
+import com.metrolist.shared.ui.components.AiBadge
 import com.metrolist.shared.ui.components.CollectionPreviews
 import com.metrolist.shared.ui.components.IncognitoMarkIcon
 import com.metrolist.shared.ui.components.ListItemTitle
@@ -111,7 +112,7 @@ import com.metrolist.shared.ui.components.animateCurrentSongColors
 import com.metrolist.shared.ui.components.animatedCurrentSongArtworkShape
 import com.metrolist.shared.ui.components.currentSongSemantics
 import com.metrolist.shared.ui.components.images.AsyncImage
-import com.metrolist.shared.ui.components.isHiddenByAiLabel
+import com.metrolist.shared.ui.components.isAiLabeled
 import com.metrolist.shared.ui.components.isLikedAsState
 import com.metrolist.shared.ui.components.playbackMarquee
 import com.metrolist.shared.ui.components.rememberCurrentSongArtworkRotation
@@ -122,6 +123,7 @@ import com.metrolist.shared.ui.menu.rememberCursorContextMenuState
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.theme.gridCellShape
 import com.metrolist.shared.ui.utils.artistArtworkShape
+import com.metrolist.shared.ui.utils.turn
 import com.metrolist.shared.utils.formatDuration
 import org.jetbrains.compose.resources.stringResource
 
@@ -174,6 +176,7 @@ fun SongMetadataRow(
                 modifier = Modifier.size(10.dp),
             )
         }
+        if (song.isAiLabeled()) AiBadge()
         if (song.isExplicit) ExplicitBadge()
         SongDownloadBadge(song.id, colorScheme)
         Text(
@@ -200,14 +203,14 @@ private fun SongDownloadBadge(
     colorScheme: ColorScheme,
 ) {
     val downloadState by remember(songId) { derivedStateOf { LibraryState.downloadStates[songId] } }
-    val rawProgress by remember(songId) { derivedStateOf { LibraryState.downloadProgress[songId] ?: 0f } }
-    val animatedProgress by animateFloatAsState(
-        targetValue = rawProgress,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-    )
 
     when (downloadState) {
         DownloadState.DOWNLOADING -> {
+            val rawProgress by remember(songId) { derivedStateOf { LibraryState.downloadProgress[songId] ?: 0f } }
+            val animatedProgress by animateFloatAsState(
+                targetValue = rawProgress,
+                animationSpec = spring(stiffness = Spring.StiffnessLow),
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -265,18 +268,17 @@ fun YTListItem(
     colorScheme: ColorScheme,
     modifier: Modifier = Modifier,
     trailingContent: @Composable (() -> Unit)? = null,
-    onRenamePlaylist: ((PlaylistItem) -> Unit)? = null,
     onDeletePlaylist: ((PlaylistItem) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    if (item.isHiddenByAiLabel()) return
     val enabled = !item.isUnavailable
     val contextMenu = rememberCursorContextMenuState()
     val hoverIS = remember { MutableInteractionSource() }
     val isHovered by hoverIS.collectIsHoveredAsState()
     val isFocused by hoverIS.collectIsFocusedAsState()
     val showActions = isHovered || isFocused
-    val iconAlpha by animateFloatAsState(if (showActions) 1f else 0f, label = "iconAlpha")
+    val iconAlphaState = animateFloatAsState(if (showActions) 1f else 0f, label = "iconAlpha")
+    val showPlayOverlay by remember(iconAlphaState) { derivedStateOf { iconAlphaState.value > 0f } }
 
     val finalOnClick = {
         if (enabled) {
@@ -313,7 +315,7 @@ fun YTListItem(
     val listThumbnailModifier = Modifier.songThumbSize(song, ListThumbnailSize)
     val artworkInset = if (isCurrentTrack) ListThumbnailSize * ((song?.previewAspectRatio ?: 1f) - 1f).coerceAtLeast(0f) / 2 else 0.dp
     val isCurrentPlaying = isCurrentTrack && PlayerState.isPlaying
-    val artworkRotation by rememberCurrentSongArtworkRotation(isCurrentTrack, isCurrentPlaying)
+    val artworkRotation = rememberCurrentSongArtworkRotation(isCurrentTrack, isCurrentPlaying)
 
     if (item is ArtistItem && ArtistState.artistIconSource != ArtistSource.YOUTUBE) {
         LaunchedEffect(item.id, ArtistState.artistIconSource) {
@@ -345,7 +347,7 @@ fun YTListItem(
                 Box(
                     modifier =
                         listThumbnailModifier
-                            .graphicsLayer { rotationZ = artworkRotation }
+                            .turn { artworkRotation.value }
                             .clip(shape),
                 ) {
                     AsyncImage(
@@ -354,15 +356,15 @@ fun YTListItem(
                             Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = artworkInset)
-                                .graphicsLayer { rotationZ = -artworkRotation },
+                                .graphicsLayer { rotationZ = -artworkRotation.value },
                     )
                 }
-                if (enabled && !isCurrentTrack && item is SongItem) {
+                if (enabled && !isCurrentTrack && item is SongItem && showPlayOverlay) {
                     Box(
                         modifier =
                             Modifier
                                 .matchParentSize()
-                                .alpha(iconAlpha)
+                                .graphicsLayer { alpha = iconAlphaState.value }
                                 .clip(shape)
                                 .background(Color.Black.copy(alpha = 0.6f)),
                         contentAlignment = Alignment.Center,
@@ -469,7 +471,11 @@ fun YTListItem(
 
             IconButton(
                 onClick = contextMenu::open,
-                modifier = Modifier.alpha(iconAlpha).size(48.dp).navigationPopupSource(),
+                modifier =
+                    Modifier
+                        .graphicsLayer { alpha = iconAlphaState.value }
+                        .size(48.dp)
+                        .navigationPopupSource(),
                 shapes = IconButtonDefaults.shapes(),
             ) {
                 Icon(
@@ -505,7 +511,6 @@ fun YTListItem(
                     expanded = contextMenu.expanded,
                     offset = contextMenu.offset,
                     onDismiss = contextMenu::dismiss,
-                    onRename = onRenamePlaylist?.let { action -> { action(item) } },
                     onDelete = onDeletePlaylist?.let { action -> { action(item) } },
                 )
             }

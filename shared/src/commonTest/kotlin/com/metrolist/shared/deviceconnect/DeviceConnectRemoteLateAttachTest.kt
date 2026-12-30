@@ -20,7 +20,7 @@ class DeviceConnectRemoteLateAttachTest {
             val remote = target(sent)
             try {
                 remote.attach(port)
-                remote.onPeerConnected("controller", supportsPlaybackClock = true)
+                remote.onPeerConnected("controller")
                 remote.onMessage("controller", DcSyncMessage(DcSyncMessageType.ATTACH))
                 runCurrent()
                 assertEquals(false, sent.last { it.type == DcSyncMessageType.STATE }.snapshot?.playback?.playing)
@@ -47,7 +47,7 @@ class DeviceConnectRemoteLateAttachTest {
             val remote = target(sent)
             try {
                 remote.attach(port)
-                remote.onPeerConnected("controller", supportsPlaybackClock = true)
+                remote.onPeerConnected("controller")
                 remote.onMessage("controller", DcSyncMessage(DcSyncMessageType.ATTACH))
                 runCurrent()
                 val session = remote.state.value.sessionId

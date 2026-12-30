@@ -77,6 +77,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.ui.window.Tray as StockTray
 import dev.nucleusframework.tray.Tray as NativeTray
 
+internal const val MINIMIZED_ARGUMENT = "--minimized"
 private const val TRAY_RECENT_LIMIT = 8
 private const val TRAY_PLAYLIST_LIMIT = 15
 
@@ -92,10 +93,17 @@ object ComposeTrayManager {
     private var windowState: WindowState? = null
     private var mainWindow: Window? = null
     private var mainTaoWindow: TaoWindow? = null
-    private var neverShown = false
     private var onQuit: (() -> Unit)? = null
     private var isWindowVisible = mutableStateOf(true)
     internal val windowVisible: Boolean get() = isWindowVisible.value
+    private val hiddenAtStart = mutableStateOf(false)
+    private val miniplayerDeferred = mutableStateOf(false)
+
+    /** True until the main window of a hidden launch is first shown. */
+    internal val isHiddenAtStart: Boolean get() = hiddenAtStart.value
+
+    /** The saved miniplayer stays closed after a [MINIMIZED_ARGUMENT] launch until the window or the miniplayer is requested. */
+    internal val miniplayerVisible: Boolean get() = PlayerState.showMiniplayer && !miniplayerDeferred.value
     private val trayEnabled = mutableStateOf(true)
     private var trayDisposed = CompletableDeferred(Unit)
 
@@ -106,20 +114,35 @@ object ComposeTrayManager {
     private var themeFgColor: Color? = null
     private var themeBorderColor: Color? = null
 
-    fun initialize(
+    fun startHidden(deferMiniplayer: Boolean) {
+        hiddenAtStart.value = true
+        miniplayerDeferred.value = deferMiniplayer
+        isWindowVisible.value = false
+    }
+
+    fun initialize(onQuit: () -> Unit) {
+        this.onQuit = onQuit
+        trayDisposed = CompletableDeferred()
+        trayEnabled.value = true
+    }
+
+    fun attachWindow(
         mainWindowState: WindowState,
         mainWindow: Window?,
         mainTaoWindow: TaoWindow? = null,
-        onQuit: () -> Unit,
     ) {
         windowState = mainWindowState
         this.mainWindow = mainWindow
         this.mainTaoWindow = mainTaoWindow
-        // A window started hidden has no peer yet, so "not displayable" is not "disposed" until first shown.
-        neverShown = !isWindowVisible.value
-        this.onQuit = onQuit
-        trayDisposed = CompletableDeferred()
-        trayEnabled.value = true
+    }
+
+    fun toggleMiniplayer() {
+        if (miniplayerDeferred.value) {
+            miniplayerDeferred.value = false
+            PlayerState.showMiniplayer = true
+        } else {
+            PlayerState.showMiniplayer = !PlayerState.showMiniplayer
+        }
     }
 
     fun setThemeColors(
@@ -148,6 +171,14 @@ object ComposeTrayManager {
 
     fun showWindow() {
         runOnDesktopUiThread {
+            miniplayerDeferred.value = false
+            if (hiddenAtStart.value) {
+                // The main window's visible parameter follows this state, so composition shows it.
+                hiddenAtStart.value = false
+                isWindowVisible.value = true
+                if (OsUtil.isMac) requestMacForeground()
+                return@runOnDesktopUiThread
+            }
             val tao = mainTaoWindow
             if (tao != null) {
                 windowState?.isMinimized = false
@@ -158,8 +189,7 @@ object ComposeTrayManager {
                 return@runOnDesktopUiThread
             }
             // Disposal can precede tray cleanup; a disposed Compose window cannot be shown again.
-            val window = mainWindow?.takeIf { it.isDisplayable || neverShown } ?: return@runOnDesktopUiThread
-            neverShown = false
+            val window = mainWindow?.takeIf { it.isDisplayable } ?: return@runOnDesktopUiThread
             windowState?.let { state ->
                 state.isMinimized = false
                 isWindowVisible.value = true
@@ -168,17 +198,19 @@ object ComposeTrayManager {
                 window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
             }
             window.isVisible = true
-            if (OsUtil.isMac) {
-                val _ =
-                    runCatching {
-                        if (Desktop.isDesktopSupported()) {
-                            Desktop.getDesktop().requestForeground(true)
-                        }
-                    }
-            }
+            if (OsUtil.isMac) requestMacForeground()
             window.toFront()
             window.requestFocus()
         }
+    }
+
+    private fun requestMacForeground() {
+        val _ =
+            runCatching {
+                if (Desktop.isDesktopSupported()) {
+                    Desktop.getDesktop().requestForeground(true)
+                }
+            }
     }
 
     fun hideWindow() {
@@ -187,11 +219,13 @@ object ComposeTrayManager {
             if (tao != null) {
                 isWindowVisible.value = false
                 tao.hide()
+                SkiaCacheCleaner.purgeForHiddenWindow()
                 return@runOnDesktopUiThread
             }
             val window = mainWindow?.takeIf { it.isDisplayable } ?: return@runOnDesktopUiThread
             isWindowVisible.value = false
             window.isVisible = false
+            SkiaCacheCleaner.purgeForHiddenWindow()
         }
     }
 
@@ -223,7 +257,7 @@ object ComposeTrayManager {
         val strHideFloatingLyrics = stringResource(Res.string.tray_hide_floating_lyrics)
         // The menu lambda is not a composable scope, so state is read here.
         val mainWindowShown = isWindowVisible.value
-        val miniplayerOpen = PlayerState.showMiniplayer
+        val miniplayerOpen = miniplayerVisible
         val floatingLyricsOpen = PlayerState.showFloatingLyrics
         val strSettings = stringResource(Res.string.tray_settings)
         val strQuitMetrolist = stringResource(Res.string.tray_quit_metrolist)
@@ -371,7 +405,7 @@ object ComposeTrayManager {
                         }
 
                         Item(text = windowToggleLabel, onClick = { toggleWindow() })
-                        Item(text = miniplayerToggleLabel, onClick = { PlayerState.showMiniplayer = !PlayerState.showMiniplayer })
+                        Item(text = miniplayerToggleLabel, onClick = { toggleMiniplayer() })
                         Item(
                             text = floatingLyricsToggleLabel,
                             onClick = { PlayerState.showFloatingLyrics = !PlayerState.showFloatingLyrics },
@@ -501,7 +535,7 @@ object ComposeTrayManager {
                     if (recentSongs.isNotEmpty() || libraryPlaylists.isNotEmpty()) Divider()
 
                     Item(label = windowToggleLabel) { toggleWindow() }
-                    Item(label = miniplayerToggleLabel) { PlayerState.showMiniplayer = !PlayerState.showMiniplayer }
+                    Item(label = miniplayerToggleLabel) { toggleMiniplayer() }
                     Item(label = floatingLyricsToggleLabel) { PlayerState.showFloatingLyrics = !PlayerState.showFloatingLyrics }
                     Divider()
 

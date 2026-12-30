@@ -117,14 +117,6 @@ object MetrolistIcons {
                 )
             }
 
-            val VolumeMute: ImageVector by lazy {
-                materialSymbol(
-                    name = "AutoMirrored.Filled.VolumeMute",
-                    pathData = "M280-360v-240h160l200-200v640L440-360H280Z",
-                    autoMirror = true,
-                )
-            }
-
             val VolumeOff: ImageVector by lazy {
                 materialSymbol(
                     name = "AutoMirrored.Filled.VolumeOff",
@@ -143,14 +135,6 @@ object MetrolistIcons {
         }
 
         object Outlined {
-            val FormatListBulleted: ImageVector by lazy {
-                materialSymbol(
-                    name = "AutoMirrored.Outlined.FormatListBulleted",
-                    pathData = "M360-200v-80h480v80H360Zm0-240v-80h480v80H360Zm0-240v-80h480v80H360ZM200-160q-33 0-56.5-23.5T120-240q0-33 23.5-56.5T200-320q33 0 56.5 23.5T280-240q0 33-23.5 56.5T200-160Zm0-240q-33 0-56.5-23.5T120-480q0-33 23.5-56.5T200-560q33 0 56.5 23.5T280-480q0 33-23.5 56.5T200-400Zm0-240q-33 0-56.5-23.5T120-720q0-33 23.5-56.5T200-800q33 0 56.5 23.5T280-720q0 33-23.5 56.5T200-640Z",
-                    autoMirror = true,
-                )
-            }
-
             val List: ImageVector by lazy {
                 materialSymbol(
                     name = "AutoMirrored.Outlined.List",
@@ -171,14 +155,6 @@ object MetrolistIcons {
                 materialSymbol(
                     name = "AutoMirrored.Outlined.Logout",
                     pathData = "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h280v80H200Zm440-160-55-58 102-102H360v-80h327L585-622l55-58 200 200-200 200Z",
-                    autoMirror = true,
-                )
-            }
-
-            val NavigateNext: ImageVector by lazy {
-                materialSymbol(
-                    name = "AutoMirrored.Outlined.NavigateNext",
-                    pathData = "M504-480 320-664l56-56 240 240-240 240-56-56 184-184Z",
                     autoMirror = true,
                 )
             }
@@ -211,14 +187,6 @@ object MetrolistIcons {
                 materialSymbol(
                     name = "AutoMirrored.Outlined.VolumeDown",
                     pathData = "M200-360v-240h160l200-200v640L360-360H200Zm440 40v-322q45 21 72.5 65t27.5 97q0 53-27.5 96T640-320ZM480-606l-86 86H280v80h114l86 86v-252ZM380-480Z",
-                    autoMirror = true,
-                )
-            }
-
-            val VolumeMute: ImageVector by lazy {
-                materialSymbol(
-                    name = "AutoMirrored.Outlined.VolumeMute",
-                    pathData = "M280-360v-240h160l200-200v640L440-360H280Zm80-80h114l86 86v-252l-86 86H360v80Zm100-40Z",
                     autoMirror = true,
                 )
             }
